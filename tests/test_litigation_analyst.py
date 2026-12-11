@@ -23,11 +23,18 @@ WORKSPACE = companion_workspace(ROOT)
 
 
 def test_catalog_offers_downloadable_emc2_sample():
-    entry = next(item for item in read_catalog(ROOT / "index.json") if item["id"] == "litigation_analyst")
+    entry = next(
+        item
+        for item in read_catalog(ROOT / "index.json")
+        if item["id"] == "litigation_analyst"
+    )
     guide = entry["setup_guide"]
     assert guide["sample"]["available"] is True
     assert guide["sample"]["values"]["inputs.payload.input_folder"] == ""
-    assert any(field["path"] == "inputs.payload.input_folder" and field["role"] == "input" for field in guide["fields"])
+    assert any(
+        field["path"] == "inputs.payload.input_folder" and field["role"] == "input"
+        for field in guide["fields"]
+    )
 
 
 @pytest.fixture
@@ -41,30 +48,49 @@ def modules(monkeypatch, text_memory_transport, review_chat):
         for name in ["intake", "research", "reporting", "sample_data", "indexing"]
     }
     from litigation_native_test_support import phase, native_helper, round_worker
-    for module, function, step in (("intake", "prepare_sources", "prepare_case_sources"),
-            ("indexing", "build_indexes", "build_case_indexes"),
-            ("reporting", "write_review", "write_review_draft"),
-            ("research", "investigate", "preserved_autonomous_explorer")):
-        monkeypatch.setattr(values[module], function, phase(getattr(values[module], function), step))
+
+    for module, function, step in (
+        ("intake", "prepare_sources", "prepare_case_sources"),
+        ("indexing", "build_indexes", "build_case_indexes"),
+        ("reporting", "write_review", "write_review_draft"),
+        ("research", "investigate", "preserved_autonomous_explorer"),
+    ):
+        monkeypatch.setattr(
+            values[module], function, phase(getattr(values[module], function), step)
+        )
     rounds = importlib.import_module("domain.round_state")
-    monkeypatch.setattr(rounds, "initialize", phase(rounds.initialize, "scope_case_review"))
+    monkeypatch.setattr(
+        rounds, "initialize", phase(rounds.initialize, "scope_case_review")
+    )
     planner = importlib.import_module("domain.round_planning")
     monkeypatch.setattr(planner, "plan_round", round_worker(planner.plan_round))
     tasks = importlib.import_module("domain.round_tasks")
-    for function, template in (("collect_evidence", "collect_litigation_evidence"),
-            ("check_counterevidence", "check_counterevidence"),
-            ("assess_hypothesis", "assess_litigation_hypothesis"),
-            ("review_finding", "review_litigation_finding"), ("summarize_round", "summarize_litigation_round")):
-        monkeypatch.setattr(tasks, function, round_worker(getattr(tasks, function), template))
-    for name, functions in (("model_preflight", ("check",)),
-            ("relationship_index", ("_model", "build")), ("source_query", ("publish",)),
-            ("file_identity", ("capture_file_identities",)),
-            ("workspace_projection", ("build",)), ("workspace_history", ("publish",)),
-            ("workspace_memory", ("publish",)), ("workspace_web", ("publish",)),
-            ("conversation_sources", ("publish_outputs",))):
+    for function, template in (
+        ("collect_evidence", "collect_litigation_evidence"),
+        ("check_counterevidence", "check_counterevidence"),
+        ("assess_hypothesis", "assess_litigation_hypothesis"),
+        ("review_finding", "review_litigation_finding"),
+        ("summarize_round", "summarize_litigation_round"),
+    ):
+        monkeypatch.setattr(
+            tasks, function, round_worker(getattr(tasks, function), template)
+        )
+    for name, functions in (
+        ("model_preflight", ("check",)),
+        ("relationship_index", ("_model", "build")),
+        ("source_query", ("publish",)),
+        ("file_identity", ("capture_file_identities",)),
+        ("workspace_projection", ("build",)),
+        ("workspace_history", ("publish",)),
+        ("workspace_memory", ("publish",)),
+        ("workspace_web", ("publish",)),
+        ("conversation_sources", ("publish_outputs",)),
+    ):
         helper = importlib.import_module("domain." + name)
         for function in functions:
-            monkeypatch.setattr(helper, function, native_helper(getattr(helper, function)))
+            monkeypatch.setattr(
+                helper, function, native_helper(getattr(helper, function))
+            )
     return values
 
 
@@ -74,7 +100,7 @@ def make_context(tmp_path, folder=None):
     config["review"]["profile"] = "standard"
     config["model_preflight"]["enabled"] = False
     # Ordinary deterministic tests do not exercise the optional live extractor.
-    config['source_relationships']['mode'] = 'structural'
+    config["source_relationships"]["mode"] = "structural"
     payload = dict(config["inputs"]["payload"])
     if folder is not None:
         payload["input_folder"] = str(folder)
@@ -85,20 +111,52 @@ def protocol_action(ctx):
     phase = ctx["phase"]
     history = ctx["history"]
     if phase == "report_review":
-        return "review_report", {"accepted_ids": [f["id"] for f in ctx["report_draft"]["findings"]], "issues": ["Original authenticity remains unverified."]}
+        return "review_report", {
+            "accepted_ids": [f["id"] for f in ctx["report_draft"]["findings"]],
+            "issues": ["Original authenticity remains unverified."],
+        }
     if ctx.get("report_review") is not None:
-        return "finish", {"reason": "Relevant enquiry assessed; remaining issues require human review."}
+        return "finish", {
+            "reason": "Relevant enquiry assessed; remaining issues require human review."
+        }
     if phase == "planning":
         if ctx["hypotheses"]:
             h = ctx["hypotheses"][0]
             ids = h["supporting_evidence"] + h["contradictory_evidence"]
-            findings = [{"id": "f1", "section": "findings", "title": "Retrieved notice",
-                         "assessment": h["assessment"], "evidence_ids": ids,
-                         "limitations": "Identity and context remain unresolved."}] if ids else []
-            return "submit_report", {"findings": findings, "conclusion_ids": ["f1"] if findings else [], "follow_up": ["Verify identity."]}
-        return "plan_enquiry", {"question": "What does the notice establish?", "purpose": "Test awareness.", "existing_findings": "None yet.", "support_sought": "Exact notice.", "counter_evidence_sought": "Routine duties or contradictory dates.", "completion_criteria": "Assess retrieved notice and limitations."}
+            findings = (
+                [
+                    {
+                        "id": "f1",
+                        "section": "findings",
+                        "title": "Retrieved notice",
+                        "assessment": h["assessment"],
+                        "evidence_ids": ids,
+                        "limitations": "Identity and context remain unresolved.",
+                    }
+                ]
+                if ids
+                else []
+            )
+            return "submit_report", {
+                "findings": findings,
+                "conclusion_ids": ["f1"] if findings else [],
+                "follow_up": ["Verify identity."],
+            }
+        return "plan_enquiry", {
+            "question": "What does the notice establish?",
+            "purpose": "Test awareness.",
+            "existing_findings": "None yet.",
+            "support_sought": "Exact notice.",
+            "counter_evidence_sought": "Routine duties or contradictory dates.",
+            "completion_criteria": "Assess retrieved notice and limitations.",
+        }
     if history and history[-1]["action"]["name"] == "update_hypothesis":
-        return "review_enquiry", {"finding": "Notice assessed.", "evidence_ids": [], "counter_evidence_result": "Ordinary explanation considered.", "unresolved": ["Verify identity."]}
+        return "review_enquiry", {
+            "finding": "Notice assessed.",
+            "evidence_ids": [],
+            "counter_evidence_result": "Ordinary explanation considered.",
+            "unresolved": ["Verify identity."],
+        }
     return None
 
 
@@ -112,8 +170,18 @@ class ScriptedModel:
         context = json.loads(user)
         control = protocol_action(context)
         if control:
-            return json.dumps({"name": control[0], "arguments": control[1], "reason": "Plan, execute, assess, and review."})
-        history = [r for r in context["history"] if r["action"]["name"] not in ("plan_enquiry", "review_enquiry")]
+            return json.dumps(
+                {
+                    "name": control[0],
+                    "arguments": control[1],
+                    "reason": "Plan, execute, assess, and review.",
+                }
+            )
+        history = [
+            r
+            for r in context["history"]
+            if r["action"]["name"] not in ("plan_enquiry", "review_enquiry")
+        ]
         ids = [
             p["evidence_id"]
             for r in history
@@ -165,11 +233,22 @@ class ScriptedModel:
 @pytest.fixture(autouse=True)
 def graph_engine_stub(monkeypatch, modules):
     # Unit tests exercise ingestion ordering without pretending to execute the Linux engine.
-    def project(self, documents, *, repository_id=None, file_identities=None, relationship_index=None):
+    def project(
+        self,
+        documents,
+        *,
+        repository_id=None,
+        file_identities=None,
+        relationship_index=None,
+    ):
         from domain.graph_projection import build_records
-        build_records(documents, repository_id=repository_id, file_identities=file_identities)
+
+        build_records(
+            documents, repository_id=repository_id, file_identities=file_identities
+        )
         if relationship_index is not None:
             from domain.graph_projection.legal import records
+
             records(relationship_index)
         self.graph_path.write_bytes(b"test graph fixture")
 
@@ -188,7 +267,15 @@ def test_source_contract_compiles_docker_and_resolvable_workers(modules):
         assert key not in {s["id"] for s in source["workflow"]["steps"]}
         assert callable(importlib.import_module(record["handler"]).run)
     groups = json.loads((BLUEPRINT / "execution.json").read_text())["workers"]["groups"]
-    assert all(g["uses"] == "mn-agents.worker.python_docker@1" for g in groups)
+    assert all(
+        set(g["python_placements"]) == {"docker_worker", "host_local"} for g in groups
+    )
+    worker_runners = {
+        node["config"]["runner_module"]
+        for node in compiled["agents"]["nodes"]
+        if node.get("config", {}).get("runner_module")
+    }
+    assert worker_runners == {"MirrorNeuron.Runner.DockerWorker"}
     assert (BLUEPRINT / "payloads/docker_worker/Dockerfile").is_file()
 
 
@@ -236,7 +323,9 @@ def test_custom_folder_never_downloads_and_freezes_sources(
 
 
 @pytest.mark.parametrize("input_folder", [None, "", "   "])
-def test_no_input_prepares_sample_automatically(modules, tmp_path, monkeypatch, input_folder):
+def test_no_input_prepares_sample_automatically(
+    modules, tmp_path, monkeypatch, input_folder
+):
     calls = []
 
     def prepare(destination):
@@ -297,13 +386,17 @@ def test_shared_agent_replay_is_durable(modules, tmp_path, monkeypatch):
     from mn_sdk.integrations.block_worker import run as worker
     from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
     from mn_sdk.blueprints import compile_blueprint
+
     package = read_blueprint(BLUEPRINT)
     compiled = compile_blueprint(package).manifest
     descriptor = tmp_path / "manifest.json"
     descriptor.write_text(json.dumps(resolved_worker_descriptor(package, compiled)))
     monkeypatch.setenv("MN_BLUEPRINT_MANIFEST_PATH", str(descriptor))
     monkeypatch.setenv("MN_SDK_COMPONENTS_JSON", '["blueprint-blocks"]')
-    options = {"block_step_id": "prepare_case_sources", "revision": compiled["metadata"]["mn_blocks_lock"]["revision"]}
+    options = {
+        "block_step_id": "prepare_case_sources",
+        "revision": compiled["metadata"]["mn_blocks_lock"]["revision"],
+    }
     invocation = StepContext(
         step_id="prepare_case_sources",
         agent_id="case_document_examiner",
@@ -447,10 +540,12 @@ def test_final_report_export_is_grounded_and_uses_configured_destination(
     modules["intake"].prepare_sources(context)
     modules["indexing"].build_indexes(context)
     original = modules["research"].build_review
+
     def cached_narrative(*args):
         summary = original(*args)
         summary["report"]["markdown"] = "FABRICATED ASSERTION: someone confessed."
         return summary
+
     monkeypatch.setattr(modules["research"], "build_review", cached_narrative)
     modules["research"].investigate(context, llm_client=ScriptedModel())
     modules["reporting"].write_review(context)
@@ -464,10 +559,15 @@ def test_final_report_export_is_grounded_and_uses_configured_destination(
     assert (context["output_folder"] / "runs/run/final_report.md").exists()
     sources = context["output_folder"] / "context_sources/outputs/run"
     assert {p.name for p in sources.glob("*.md")} == {
-        "run_summary.md.md", "final_report.md.md", "evidence_appendix.md.md", "graph_appendix.md.md", "transaction_appendix.md.md"
+        "run_summary.md.md",
+        "final_report.md.md",
+        "evidence_appendix.md.md",
+        "graph_appendix.md.md",
+        "transaction_appendix.md.md",
     }
     assert quotation in (sources / "final_report.md.md").read_text()
     from domain.conversation_sources import publish_outputs
+
     assert all(record["reused"] for record in publish_outputs(context))
     assert not list(sources.rglob("*.sqlite3"))
     assert not (sources / "case").exists()
@@ -479,7 +579,9 @@ def test_conversation_publication_rejects_linked_report(modules, tmp_path):
     run = tmp_path / "run"
     run.mkdir()
     for name in REPORTS:
-        (run / name).write_text("# Complete review draft\n\nEvidence remains qualified.\n")
+        (run / name).write_text(
+            "# Complete review draft\n\nEvidence remains qualified.\n"
+        )
     external = tmp_path / "private.md"
     external.write_text("Private unrelated material")
     (run / REPORTS[0]).unlink()

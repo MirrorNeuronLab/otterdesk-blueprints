@@ -17,7 +17,8 @@ def setup_case(
     modules,
     tmp_path,
     text="Cybersecurity approval. Routine duties explain the correspondence.",
-    *, config=None,
+    *,
+    config=None,
 ):
     folder = tmp_path / "input"
     folder.mkdir()
@@ -38,12 +39,39 @@ class AdaptiveModel:
         ctx = json.loads(user)
         control = protocol_action(ctx)
         if control:
-            return json.dumps({"name": control[0], "arguments": control[1], "reason": "Review the enquiry and its evidence."})
-        history = [r for r in ctx["history"] if r["action"]["name"] not in ("plan_enquiry", "review_enquiry")]
-        if history and history[-1]["action"]["name"] == "invoke_skill" and "passages" in history[-1]["result"]:
+            return json.dumps(
+                {
+                    "name": control[0],
+                    "arguments": control[1],
+                    "reason": "Review the enquiry and its evidence.",
+                }
+            )
+        history = [
+            r
+            for r in ctx["history"]
+            if r["action"]["name"] not in ("plan_enquiry", "review_enquiry")
+        ]
+        if (
+            history
+            and history[-1]["action"]["name"] == "invoke_skill"
+            and "passages" in history[-1]["result"]
+        ):
             passages = history[-1]["result"]["passages"]
-            if "Routine" not in " ".join(p["text"] for p in passages) and history[-1]["action"]["arguments"]["operation"] == "search":
-                return json.dumps({"name": "invoke_skill", "arguments": {"skill": "otterdesk.litigation.evidence", "operation": "passage", "arguments": {"evidence_id": passages[0]["evidence_id"]}}, "reason": "Uncertain chronology requires exact passage follow-up."})
+            if (
+                "Routine" not in " ".join(p["text"] for p in passages)
+                and history[-1]["action"]["arguments"]["operation"] == "search"
+            ):
+                return json.dumps(
+                    {
+                        "name": "invoke_skill",
+                        "arguments": {
+                            "skill": "otterdesk.litigation.evidence",
+                            "operation": "passage",
+                            "arguments": {"evidence_id": passages[0]["evidence_id"]},
+                        },
+                        "reason": "Uncertain chronology requires exact passage follow-up.",
+                    }
+                )
         if not history:
             name, args = "read_skill", {"skill": "otterdesk.litigation.evidence"}
         elif history[-1]["action"]["name"] == "read_skill":
@@ -117,7 +145,9 @@ def test_evidence_changes_action_path_and_assessment(modules, tmp_path):
     second = tmp_path / "second"
     second.mkdir()
     context2 = setup_case(
-        modules, second, "Cybersecurity escalation date is uncertain.",
+        modules,
+        second,
+        "Cybersecurity escalation date is uncertain.",
         config={"investigation": {"max_skill_invocations": 20}},
     )
     modules["research"].investigate(context2, llm_client=AdaptiveModel())
@@ -125,24 +155,38 @@ def test_evidence_changes_action_path_and_assessment(modules, tmp_path):
         (context2["run_dir"] / "case/agent_checkpoint.json").read_text()
     )
     assert state2["data"]["hypotheses"]["awareness"]["status"] == "inconclusive"
-    assert any(r["action"].get("arguments", {}).get("operation") == "passage" for r in state2["records"])
+    assert any(
+        r["action"].get("arguments", {}).get("operation") == "passage"
+        for r in state2["records"]
+    )
     assert state2["stop_reason"] == "completed"
 
 
 def test_ingestion_is_required_before_any_model_call(modules, tmp_path):
     from litigation_native_test_support import block_context
-    from mn_sdk_common.committed_artifacts import CommittedArtifactIntegrityError
+    from mn_sdk.common.committed_artifacts import CommittedArtifactIntegrityError
+
     folder = tmp_path / "input"
     folder.mkdir()
     (folder / "a.txt").write_text("approval")
     context = make_context(tmp_path, folder)
     modules["intake"].prepare_sources(context)
-    indexed = {"type": "artifact_ref", "version": "mn.committed_json/v1",
-        "kind": "block_checkpoint", "path": "case/indexed.json", "sha256": "0" * 64, "size_bytes": 0}
+    indexed = {
+        "type": "artifact_ref",
+        "version": "mn.committed_json/v1",
+        "kind": "block_checkpoint",
+        "path": "case/indexed.json",
+        "sha256": "0" * 64,
+        "size_bytes": 0,
+    }
     native = block_context(context)
     native.resources["llm"] = lambda *_: pytest.fail("missing indexes reached a model")
-    with pytest.raises(CommittedArtifactIntegrityError, match='missing: case/indexed.json'):
-        modules["research"].investigate(native, {"previous": {"result": {"evidence": indexed}}})
+    with pytest.raises(
+        CommittedArtifactIntegrityError, match="missing: case/indexed.json"
+    ):
+        modules["research"].investigate(
+            native, {"previous": {"result": {"evidence": indexed}}}
+        )
 
 
 def test_source_retrieval_remains_enabled_without_runtime_recall(modules, tmp_path):
@@ -150,8 +194,11 @@ def test_source_retrieval_remains_enabled_without_runtime_recall(modules, tmp_pa
     modules["research"].investigate(context, llm_client=ScriptedModel())
     case = context["run_dir"] / "case"
     state = json.loads((case / "agent_checkpoint.json").read_text())
-    searches = [r["result"] for r in state["records"]
-                if r["action"].get("arguments", {}).get("operation") == "search"]
+    searches = [
+        r["result"]
+        for r in state["records"]
+        if r["action"].get("arguments", {}).get("operation") == "search"
+    ]
     assert searches and searches[0]["passages"]
     assert searches[0]["retrieval"] == "membrane_original_source_units"
     assert not (case / "documents.sqlite3").exists()
@@ -287,7 +334,9 @@ def test_cancellation_produces_explicit_partial_review(modules, tmp_path):
 
 
 def test_hypothesis_revisions_and_invalid_actions_are_audited(modules, tmp_path):
-    context = setup_case(modules, tmp_path, config={"investigation": {"max_model_decisions": 12}})
+    context = setup_case(
+        modules, tmp_path, config={"investigation": {"max_model_decisions": 12}}
+    )
     hypothesis = {
         "id": "lead",
         "question": "Was the notice understood?",
@@ -316,8 +365,18 @@ def test_hypothesis_revisions_and_invalid_actions_are_audited(modules, tmp_path)
             ("update_hypothesis", hypothesis),
             ("update_hypothesis", revised),
             ("invented_tool", {}),
-            ("submit_report", {"findings": [], "conclusion_ids": [], "follow_up": ["Verify identity."]}),
-            ("review_report", {"accepted_ids": [], "issues": ["Insufficient evidence."]}),
+            (
+                "submit_report",
+                {
+                    "findings": [],
+                    "conclusion_ids": [],
+                    "follow_up": ["Verify identity."],
+                },
+            ),
+            (
+                "review_report",
+                {"accepted_ids": [], "issues": ["Insufficient evidence."]},
+            ),
             ("finish", {"reason": "Human identity review required."}),
         ]
     )
@@ -388,34 +447,44 @@ def test_graph_directory_digest_and_interrupted_index_build(modules, tmp_path):
     # A completed native receipt cannot silently accept missing committed data.
     with pytest.raises(RuntimeError, match="missing"):
         modules["indexing"].build_indexes(context)
-    inputs = tmp_path / 'interrupted-input'
+    inputs = tmp_path / "interrupted-input"
     inputs.mkdir()
-    (inputs / 'notice.txt').write_text('Approval notice with incomplete graph build.')
-    partial = make_context(tmp_path / 'interrupted', inputs)
-    modules['intake'].prepare_sources(partial)
-    partial_case = partial['run_dir'] / 'case'
-    (partial_case / 'evidence.rgx').write_bytes(b'interrupted derived output')
-    modules['indexing'].build_indexes(partial)
-    modules['indexing'].validate_indexes(partial_case, 'case')
+    (inputs / "notice.txt").write_text("Approval notice with incomplete graph build.")
+    partial = make_context(tmp_path / "interrupted", inputs)
+    modules["intake"].prepare_sources(partial)
+    partial_case = partial["run_dir"] / "case"
+    (partial_case / "evidence.rgx").write_bytes(b"interrupted derived output")
+    modules["indexing"].build_indexes(partial)
+    modules["indexing"].validate_indexes(partial_case, "case")
 
 
-def test_repeated_plan_in_execution_stalls_with_checkpointed_recovery(modules, tmp_path):
+def test_repeated_plan_in_execution_stalls_with_checkpointed_recovery(
+    modules, tmp_path
+):
     class RepeatingPlanner:
         model = "repeating-script"
         last_usage = {}
+
         def completion_text(self, system, user):
             context = json.loads(user)
             if not hasattr(self, "first"):
                 name, args = protocol_action(context)
-                self.first = {"name":name,"arguments":args,"reason":"Explore available records"}
+                self.first = {
+                    "name": name,
+                    "arguments": args,
+                    "reason": "Explore available records",
+                }
             else:
                 assert "plan_enquiry" not in context["control"]["allowed_actions"]
                 assert "plan_enquiry" not in context["action_schemas"]
             return json.dumps(self.first)
+
     context = setup_case(modules, tmp_path)
     modules["research"].investigate(context, llm_client=RepeatingPlanner())
     state = json.loads((context["run_dir"] / "case/agent_checkpoint.json").read_text())
     assert state["stop_reason"] == "investigation_stalled"
-    assert len(state["records"]) == 5  # Valid plan, three rejections, one recovery attempt.
+    assert (
+        len(state["records"]) == 5
+    )  # Valid plan, three rejections, one recovery attempt.
     assert state["progress_guard"]["recovery"]["remaining"] == 0
     assert not state["data"]["hypotheses"]

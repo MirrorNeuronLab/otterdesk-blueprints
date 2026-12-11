@@ -9,14 +9,14 @@ import pytest
 
 @pytest.mark.skipif(
     not os.environ.get("MN_LITIGATION_TEST_IMAGE"),
-    reason="opt-in Linux Docker integration",
+    reason="opt-in Linux Podman integration",
 )
 def test_linux_worker_with_actual_graph_engine():
     root = Path(__file__).resolve().parents[2]
     blueprint = root / "litigation_analyst"
     wheels = Path(os.environ["MN_LITIGATION_TEST_WHEELS"]).resolve(strict=True)
     script = Path(__file__).resolve().parent
-    command = ["docker", "run", "--rm", "--network", "none", "--workdir", "/tmp"]
+    command = ["podman", "run", "--rm", "--network", "none", "--workdir", "/tmp"]
     for source, target in (
         (wheels, "/wheels"),
         (script, "/smoke"),

@@ -64,7 +64,7 @@ def test_query_preview_is_bounded_and_full_action_is_unchanged(capsys):
 
 def test_completed_checkpoint_does_not_reemit_action_events(tmp_path, capsys):
     from domain.app.activity import observe_action
-    from mn_prototype_bounded_tool_loop_agent.checkpoint import CheckpointLoop
+    from mn_sdk.blueprint.tool_loop import CheckpointLoop
 
     def propose(_):
         return {"name": "finish", "arguments": {"reason": "done"}, "reason": "Complete"}
