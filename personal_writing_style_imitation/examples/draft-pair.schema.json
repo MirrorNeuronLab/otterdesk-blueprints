@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One authentic draft-to-final record in a JSONL file",
+  "type": "object",
+  "required": ["draft", "final"],
+  "properties": {
+    "draft": { "type": "string", "minLength": 1 },
+    "final": { "type": "string", "minLength": 1 },
+    "group": { "type": "string", "minLength": 1 },
+    "kind": {
+      "enum": ["writing", "email", "article", "message", "social post"]
+    }
+  },
+  "additionalProperties": false
+}

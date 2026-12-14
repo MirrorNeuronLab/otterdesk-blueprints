@@ -21,7 +21,7 @@ IMPLEMENTATION = 'def save(name, password, store):\n    if not name:\n        ra
 
 @pytest.fixture
 def modules():
-    sys.path.insert(0, str(PACKAGE / 'payloads'))
+    sys.path.insert(0, str(PACKAGE / 'reference'))
     return {name: importlib.import_module('domain.' + name) for name in
             ['intake', 'rules', 'verification', 'reporting', 'artifacts', 'configuration', 'rule_review']}
 

@@ -9,7 +9,7 @@ from mn_sdk.blueprints.definition import setup_guide_from_contracts
 ROOT = Path(__file__).resolve().parents[1]
 FOLDERS = json.loads((ROOT / 'index.json').read_text())
 # Local packages have the same Chat contract without being catalog entries.
-LOCAL_FOLDERS = ['general_assistant', 'gtm_planner', 'gtm_executor']
+LOCAL_FOLDERS = ['general_computer_use', 'gtm_planner', 'gtm_executor']
 PROFILE_FOLDERS = list(dict.fromkeys([*FOLDERS, *LOCAL_FOLDERS]))
 STAGES = {'onboarding', 'configuring', 'ready', 'preparing', 'working', 'waiting_for_input', 'paused', 'reviewing', 'failed', 'stopped', 'archived'}
 DERIVED_GUIDES = {'drug_discovery_research_assistant', 'vc_assistant', 'mac_security_investigator'}

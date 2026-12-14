@@ -1,0 +1,31 @@
+[package]
+name = "vc-screening-worker"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "vc-screening-worker"
+path = "../../payloads/domain/src/screening/main.rs"
+
+[features]
+default = ["documents"]
+documents = ["dep:regex", "dep:url"]
+research = ["dep:url"]
+reconciliation = ["dep:regex", "dep:url"]
+scoring = []
+reports = []
+
+[dependencies]
+anyhow = "1"
+regex = {version="1", optional=true}
+url = {version="2",optional=true}
+mn-sdk-worker = "=0.1.0"
+serde_json = "1"
+sha2 = "0.10"
+wit-bindgen = "=0.63.0"
+
+[profile.release]
+lto = true
+opt-level = "s"
+strip = "debuginfo"

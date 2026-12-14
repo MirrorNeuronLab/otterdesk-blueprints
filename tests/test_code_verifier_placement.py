@@ -25,10 +25,15 @@ def runtime_node(name, memory, *, local):
     }
 
 
-@pytest.mark.parametrize("name,specialized", [("software_verifier_suite", False), ("cctv_operator", True)])
-def test_owner_placement_uses_the_coworkers_declared_model(tmp_path, monkeypatch, name, specialized):
+def place(compiled, *nodes):
+    return resolve_and_apply_workflow_placement(
+        deepcopy(compiled), resource_report={"nodes": list(nodes)}, system_summary={"nodes": list(nodes)}, env={}
+    )["selected_node"]
+
+
+def test_cctv_owner_placement_uses_its_declared_model(tmp_path, monkeypatch):
     monkeypatch.setenv("MN_HOME", str(tmp_path / "mn"))
-    package = read_blueprint(Path(__file__).resolve().parents[1] / name)
+    package = read_blueprint(Path(__file__).resolve().parents[1] / "cctv_operator")
     compiled = compile_blueprint(package).manifest
     model = package.manifest["model_requirement"]
     profile = compiled["policies"]["resource_allocation"]
@@ -37,21 +42,35 @@ def test_owner_placement_uses_the_coworkers_declared_model(tmp_path, monkeypatch
     small = runtime_node("mini", 24 * 1024, local=True)
     large = runtime_node("spark", 128 * 1024, local=False)
 
-    def place(nodes):
-        return resolve_and_apply_workflow_placement(
-            deepcopy(compiled), resource_report={"nodes": nodes}, system_summary={"nodes": nodes}, env={}
-        )
+    assert model == {"model": "nvidia/Cosmos3-Edge", "gpu_memory_mb": 49152}
+    assert profile["devices"][0]["reservation_memory_mb"] == model["gpu_memory_mb"]
+    assert place(compiled, small, large) == "spark"
+    with pytest.raises(RuntimeError, match="gpu_memory"):
+        place(compiled, small)
 
-    if specialized:
-        assert model == {"model": "nvidia/Cosmos3-Edge", "gpu_memory_mb": 49152}
-        assert profile["devices"][0]["reservation_memory_mb"] == model["gpu_memory_mb"]
-        assert place([small, large])["selected_node"] == "spark"
-        with pytest.raises(RuntimeError, match="gpu_memory"):
-            place([small])
-    else:
-        assert model == {"model": "default"}
-        assert profile["shared_default_model"] and not profile.get("devices")
-        assert place([small])["selected_node"] == "mini"
-        small.pop("devices")
-        small["hardware"].pop("gpu")
-        assert place([small])["selected_node"] == "mini"
+
+@pytest.mark.parametrize("name", [
+    "software_verifier_suite", "functional_verifier", "compatibility_verifier",
+    "security_verifier", "reliability_verifier",
+])
+def test_verifier_placement_requires_more_than_48_gib_of_host_ram(tmp_path, monkeypatch, name):
+    monkeypatch.setenv("MN_HOME", str(tmp_path / "mn"))
+    compiled = compile_blueprint(read_blueprint(Path(__file__).resolve().parents[1] / name)).manifest
+    profile = compiled["policies"]["resource_allocation"]
+    assert profile["mode"] == "shared" and profile["memory_mb"] == 49 * 1024
+    assert not profile.get("devices")
+    if name == "software_verifier_suite":
+        assert compiled["metadata"]["model_requirement"] == {"model": "default"}
+        assert profile["shared_default_model"]
+
+    mini = runtime_node("mini", 24 * 1024, local=True)
+    limit = runtime_node("48-gib", 48 * 1024, local=True)
+    spark = runtime_node("spark", 128 * 1024, local=False)
+    with pytest.raises(RuntimeError, match="host_memory_total_mb"):
+        place(compiled, mini, limit)
+    assert place(compiled, mini, spark) == "spark"
+
+    minimum = runtime_node("49-gib", 49 * 1024, local=True)
+    minimum.pop("devices")
+    minimum["hardware"].pop("gpu")
+    assert place(compiled, minimum) == "49-gib"

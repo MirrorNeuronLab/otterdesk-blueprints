@@ -7,7 +7,7 @@ from mn_nvidia_ocr_skill.contracts import MERGE_LEVELS
 from mn_sdk.blueprint.context import source_manifest
 from mn_sdk.blueprint.hooks import ProcessingProgress, fingerprint, report_activity
 from mn_sdk.blueprint.inputs import capture_declared_inputs
-from mn_sdk.blueprint.models import model_request
+from mn_sdk.blueprint.models import model_request, skill_service_model
 from mn_sdk.blueprint.outputs import publish_artifact_bundle
 from mn_sdk_common.publication import ArtifactWrite
 
@@ -72,7 +72,7 @@ def run(block, inputs):
         block.freeze_checkpoint(inventory_path, lambda: snapshot_folder(block, folder)),
         expected_path=inventory_path,
     )
-    declaration = source_manifest(__file__)["runtime"]["models"]["ocr"]
+    declaration = skill_service_model(source_manifest(__file__)["runtime"], "nvidia_ocr_skill")
     records = []
     report_inputs = []
     progress = ProcessingProgress("page", context=block).start()

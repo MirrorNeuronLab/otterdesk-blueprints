@@ -7,7 +7,12 @@ separately; this fixture executes dependency-ready branches serially.
 import json
 import os
 from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from workspace_paths import companion_workspace
 from uuid import uuid4
+from unittest.mock import patch
 
 from mn_sdk.blueprints import compile_blueprint, read_blueprint, resolve_config
 from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
@@ -18,15 +23,21 @@ from mn_sdk_common.committed_artifacts import CommittedJsonStore
 from mn_sdk.blueprint_support.local_inputs import stage_local_input_payloads, config_path_get, config_path_set, linked_config_paths
 
 
-def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id=None, llm_client=None, through_step=None, wit_service=None):
+def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id=None, llm_client=None, through_step=None, wit_service=None, wasmtime_timeout=30):
     inputs = dict(inputs or {})
     root = Path(__file__).resolve().parents[1] / blueprint_id
-    package = read_blueprint(root)
-    configuration = resolve_config(package, config or {})
+    native_motifs = bool(json.loads((root / "workflow.json").read_text()).get("motifs"))
+    if native_motifs:
+        sdk = os.environ.get("MN_SDK_BIN", "mn-sdk")
+        runtime_config = json.loads(subprocess.check_output(
+            [sdk, "configuration", root, "--stdin"], input=json.dumps(config or {}).encode()
+        ))
+    else:
+        package = read_blueprint(root)
+        runtime_config = resolve_config(package, config or {}).data
     run_id = run_id or f'sample-{uuid4().hex}'
     run_dir = Path(runs_root) / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
-    runtime_config = configuration.data
     run_values = {"inputs": {"payload": {**runtime_config.get("inputs", {}).get("payload", {}), **inputs}}}
     specifications = [item for kind in ("folders", "files") for item in runtime_config.get("local_inputs", {}).get(kind, [])]
     for specification in specifications:
@@ -41,7 +52,8 @@ def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id
     for path, content in payloads.items():
         worker.commit_bytes(path, content, kind="fixture_input")
     for item in staged["folders"]:
-        selected = str((worker.run_dir / "runtime" / item["runtime_path"]).resolve())
+        payload = worker.run_dir / item["payload_path"]
+        selected = str((payload if payload.is_file() else worker.run_dir / "runtime" / item["runtime_path"]).resolve())
         config_path_set(runtime_config, item["config_path"], selected)
         config_path_set(run_values, item["config_path"], selected)
         for specification in specifications:
@@ -49,13 +61,25 @@ def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id
                 for linked in linked_config_paths(specification):
                     config_path_set(runtime_config, linked, selected)
                     config_path_set(run_values, linked, selected)
-    configuration = resolve_config(package, runtime_config)
-    compiled = compile_blueprint(package, configuration).manifest
-    components = {}
-    for target in compose_wit_agents(compiled, components, root):
-        worker.commit_bytes(target, components[target], kind="wit_component")
-    descriptor = run_dir / 'fixture-manifest.json'
-    descriptor.write_text(json.dumps(resolved_worker_descriptor(package, compiled, configuration)))
+    descriptor = run_dir / "fixture-manifest.json"
+    if native_motifs:
+        with TemporaryDirectory(dir=run_dir) as temp:
+            bundle = Path(temp) / "bundle"
+            subprocess.run(
+                [sdk, "prepare", root, bundle, "--skills", companion_workspace(root.parent) / "mn-skills", "--stdin"],
+                input=json.dumps(runtime_config).encode(), stdout=subprocess.DEVNULL, check=True,
+            )
+            compiled = json.loads((bundle / "manifest.json").read_text())
+            for command in [*(bundle / "payloads/wasm/composed").glob("*.wasm"), *(bundle / "payloads/wasm/motifs").glob("*.wasm")]:
+                worker.commit_bytes(command.relative_to(bundle / "payloads").as_posix(), command.read_bytes(), kind="wit_component")
+            descriptor.write_bytes((bundle / "payloads/runtime/manifest.json").read_bytes())
+    else:
+        configuration = resolve_config(package, runtime_config)
+        compiled = compile_blueprint(package, configuration).manifest
+        components = {}
+        for target in compose_wit_agents(compiled, components, root):
+            worker.commit_bytes(target, components[target], kind="wit_component")
+        descriptor.write_text(json.dumps(resolved_worker_descriptor(package, compiled, configuration)))
     environment = {**os.environ, 'MN_WORKDIR': str(worker.run_dir / 'runtime'), 'MN_RUN_ID': run_id, 'MN_RUN_DIR': str(run_dir),
         'MN_RUNS_ROOT': str(run_dir.parent), 'MN_BLUEPRINT_BUNDLE_DIR': str(root),
         'MN_BLUEPRINT_MANIFEST_PATH': str(descriptor),
@@ -96,7 +120,7 @@ def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id
         if config['runner_module'] == "MirrorNeuron.Runner.Wasmtime":
             if "wasm_capabilities" in config:
                 from wit_workflow_fixture import invoke_phase
-                return {"result":invoke_phase(config, payload, environment, service=wit_service)}
+                return {"result":invoke_phase(config, payload, environment, service=wit_service, timeout=wasmtime_timeout)}
             from mn_sdk.blueprint.wasm import invoke_component
             value = invoke_component(config["wasm_config"]["operation"], payload,
                 environment={**environment, "MN_WASM_COMPONENT": config["wasm_component"]})
@@ -105,10 +129,12 @@ def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id
             job_id=environment.get('MN_JOB_ID') or f'offline:{blueprint_id}',
             invocation_id=binding['MN_WORKFLOW_INVOCATION_ID'],
             idempotency_key=f'{run_id}/{step_id}/{call}', environment={**binding, **environment},
-            config=configuration.data, message={'body': {'step_input': payload}})
+            config=runtime_config, message={'body': {'step_input': payload}})
         parameters = json.loads(binding['MN_WORKFLOW_STEP_WITH_JSON'])
-        return invoke_handler(binding['MN_WORKFLOW_STEP_HANDLER'], context=context,
-            parameters={**parameters, 'resources': {'llm': llm_client} if llm_client else {}})['outputs']
+        component_env = {key: binding[key] for key in ("MN_WASM_COMPONENT", "MN_MOTIF_COMPONENTS") if key in binding}
+        with patch.dict(os.environ, component_env):
+            return invoke_handler(binding['MN_WORKFLOW_STEP_HANDLER'], context=context,
+                parameters={**parameters, 'resources': {'llm': llm_client} if llm_client else {}})['outputs']
 
     try:
         os.environ.update(environment)
@@ -125,14 +151,14 @@ def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id
                 completed = []
                 for revision in range(child['max_rounds'] + 1):
                     work = {'seed':seed, '_child':{'revision':revision,'results':completed}}
-                    plan = invoke_phase(nodes[child['planner']]['config'], work, environment, service=wit_service)['child_plan']
+                    plan = invoke_phase(nodes[child['planner']]['config'], work, environment, service=wit_service, timeout=wasmtime_timeout)['child_plan']
                     assert plan['revision'] == revision
                     if plan['decision'] == 'stop':
                         flow = plan['output']
                         break
                     assert plan['decision']=='execute' and len(plan['steps']) <= child['max_steps_per_round']
                     completed = [{'step_id':task['id'], 'output':invoke_phase(nodes[task['template']]['config'],
-                        task['input'], environment, service=wit_service)} for task in plan['steps']]
+                        task['input'], environment, service=wit_service, timeout=wasmtime_timeout)} for task in plan['steps']]
                 else:
                     raise AssertionError('Child workflow exceeded its round budget')
             upstream[step['id']] = mapped(spec['output']['fields'], flow)
@@ -145,7 +171,7 @@ def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id
             raise ValueError('Unknown compiled workflow step: ' + through_step)
         final = store.read_path('final_artifact.json')
         status = 'completed_with_fallback' if (final.get('llm_generation') or {}).get('status') == 'completed_with_fallback' else 'completed'
-        return {'run_id': run_id, 'blueprint_id': package.manifest['id'], 'status': status, 'final_artifact': final, 'upstream_outputs': upstream}
+        return {'run_id': run_id, 'blueprint_id': compiled['id'], 'status': status, 'final_artifact': final, 'upstream_outputs': upstream}
     finally:
         os.environ.clear()
         os.environ.update(previous_environment)

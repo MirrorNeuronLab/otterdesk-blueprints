@@ -434,6 +434,41 @@ async def test_removed_camera_lease_is_checked_before_any_new_registration(tmp_p
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("drains,other_stream,expected_stops", [(True, False, 2), (False, False, 16), (True, True, 1)])
+async def test_recovery_waits_only_for_its_own_draining_stream(tmp_path, monkeypatch, drains, other_stream, expected_stops):
+    stops = 0
+
+    async def handler(request):
+        nonlocal stops
+        if request.url.path == "/v1/generate_captions/stream-1":
+            stops += 1
+            if stops == 1 or not drains:
+                identity = "stream-2" if other_stream else "stream-1"
+                return httpx.Response(409, json={"code": "ResourceInUse", "message": f"Live stream {identity} is being stopped"})
+            return httpx.Response(400, json={"code": "InvalidParameterValue", "message": "No active caption request old-request for live stream stream-1"})
+
+    async def skip_wait(_delay):
+        pass
+
+    monkeypatch.setattr(asyncio, "sleep", skip_wait)
+    analysis, calls, _, _ = make_analysis(tmp_path, handler)
+    from cctv_operator.payloads.domain.analysis import reconcile_request
+    lease = {"stream_id": "stream-1", "request_id": "old-request", "origin": "http://vlm"}
+    analysis.store.set_state("active_request", lease)
+    if drains and not other_stream:
+        await reconcile_request(analysis.client, analysis.store, "active_request")
+        assert calls[-1] == ("DELETE", "/v1/streams/delete/stream-1", {})
+        assert analysis.store.state("active_request") is None
+    else:
+        with pytest.raises(httpx.HTTPStatusError):
+            await reconcile_request(analysis.client, analysis.store, "active_request")
+        assert all(path == "/v1/generate_captions/stream-1" for _, path, _ in calls)
+        assert analysis.store.state("active_request") == lease
+    assert stops == expected_stops
+    await analysis.client.http.aclose()
+
+
+@pytest.mark.asyncio
 async def test_completed_caption_request_still_requires_stream_deletion_before_recovery(tmp_path):
     async def handler(request):
         if request.method == "DELETE" and request.url.params.get("request_id") == "old-request":

@@ -3,7 +3,7 @@
   "id": "reliability_verifier",
   "name": "Reliability verifier",
   "tagline": "Verify the test suite",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "payload_api": "mn.blueprint.v1",
   "description": "Review test oracles, measured line coverage and independent mutation controls to show which defects the tests can detect.",
   "workflow": "workflow.json",

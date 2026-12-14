@@ -1,0 +1,13 @@
+{
+  "writing_style": {
+    "evaluation_examples": 20,
+    "gradient_accumulation_steps": 4,
+    "learning_rate": 0.0001,
+    "max_words": 500,
+    "seed": 42,
+    "sequence_len": 2048,
+    "steps": 100,
+    "store": "~/.local/share/otterdesk/writing-style",
+    "timeout_seconds": 14400
+  }
+}

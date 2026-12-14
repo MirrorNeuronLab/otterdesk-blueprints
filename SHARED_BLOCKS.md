@@ -35,8 +35,8 @@ copied into input artifacts.
 | Research Assistant | Input defaults with its existing empty-answer policy, input saving, runtime destination, evidence reads, receipt delivery |
 | VC Assistant | Input capture, linked paths, runtime destination, existing portable file capture and scoped checkpoints; redundant slug wrapper removed |
 | Software Architecture Advisor | Input capture and paths, runtime destination, nested evidence verification, atomic snapshots/history; domain snapshot and catalog authority checks retained |
-| Code Verifier | Input capture and paths, Job directory, existing common atomic writes and publication primitives; software-rule policy retained |
-| General Assistant | Input defaults/paths/saving, existing checkpoint and publication APIs; Harness2 quotas, private memory and sandbox policy retained |
+| Software verifier suite | Input capture and paths, Job directory, existing common atomic writes and publication primitives; software-rule policy retained |
+| Computer Use | Input defaults and paths, checkpoints, and publication through SDK APIs. The native helper owns desktop permissions. |
 | CT Reader | Shared input capture before the existing native computation block; medical-research input policy retained |
 | Litigation Analyst | Input capture and paths, atomic identity-ledger storage, existing scoped checkpoints and file validation; citation checks, legal scope and archive-link layout retained |
 | Mac Security Investigator | Shared Job directory and existing stock report publication; host epoch and temporal evidence policy retained |

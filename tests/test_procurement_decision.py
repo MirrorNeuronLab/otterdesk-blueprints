@@ -4,9 +4,6 @@ import json
 import importlib.util
 from pathlib import Path
 import pytest
-from mn_blueprint_blocks.context import BlockContext
-from mn_sdk.blueprint_support import list_pending_human_requests, record_human_response
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "procurement_manager" / "payloads" / "domain"
@@ -20,7 +17,6 @@ sys.modules["procurement_domain"] = module
 spec.loader.exec_module(module)
 
 from procurement_domain.procurement_decision import action_digest, evaluate_case, validate_reviews  # noqa: E402
-from procurement_domain.case_packet import emit_review_requests  # noqa: E402
 
 
 def sample():
@@ -116,32 +112,6 @@ def test_reviews_are_bound_to_digest_mode_and_assurance():
     decisions[0]["decision_digest"] = packet["decision_digest"]
     decisions[0]["identity_assurance"] = "MANUAL_ATTESTATION"
     assert validate_reviews(packet, decisions)["status"] == "PENDING"
-
-
-def test_conversation_review_requests_are_exact_and_idempotent(tmp_path):
-    packet = evaluate_case(sample())
-    ctx = BlockContext(store=CommittedJsonStore(tmp_path / "sample-run"),
-        invocation_id="sample-review", revision="review-test", run_id="sample-run")
-    requests = emit_review_requests(ctx, packet)
-    assert len(requests) == 4
-    assert emit_review_requests(ctx, packet) == []
-    events = [json.loads(line) for line in (tmp_path / "sample-run" / "human.jsonl").read_text().splitlines()]
-    assert len(events) == 4
-    assert all(packet["decision_digest"] == event["payload"]["decision_digest"] for event in events)
-    assert all(event["payload"]["decision_type"] == "procurement_review" for event in events)
-    record_human_response("sample-run", requests[0], {"decision": "approve", "approved": True}, runs_root=tmp_path)
-    assert len(list_pending_human_requests("sample-run", runs_root=tmp_path)) == 3
-
-
-def test_manual_conversation_does_not_offer_external_role_approval(tmp_path):
-    case = sample()
-    case["mode"] = "MANUAL"
-    packet = evaluate_case(case)
-    ctx = BlockContext(store=CommittedJsonStore(tmp_path / "manual-run"),
-        invocation_id="manual-review", revision="review-test", run_id="manual-run")
-    requests = emit_review_requests(ctx, packet)
-    assert len(requests) == 1
-    assert "-owner-" in requests[0]
 
 
 def test_supplier_scope_must_be_bounded_and_unambiguous():

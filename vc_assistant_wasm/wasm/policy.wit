@@ -1,0 +1,25 @@
+package mirror-neuron:blueprints@1.0.0;
+
+/// Company packet fingerprints and prior watch state determine which packets need new analysis.
+interface company-packets {
+    build-queue: func(arguments-json: string) -> result<string, string>;
+}
+
+/// Compute each method's score, formula, assumptions and source references.
+interface valuation {
+    berkus: func(arguments-json: string) -> result<string, string>;
+    scorecard: func(arguments-json: string) -> result<string, string>;
+    risk-factor: func(arguments-json: string) -> result<string, string>;
+    venture-capital: func(arguments-json: string) -> result<string, string>;
+    first-chicago: func(arguments-json: string) -> result<string, string>;
+    comparables: func(arguments-json: string) -> result<string, string>;
+    cost-to-duplicate: func(arguments-json: string) -> result<string, string>;
+}
+
+world blueprint-policy {
+    import mirror-neuron:skills/scoring-framework@1.0.0;
+    export company-packets;
+    export valuation;
+}
+
+world packet-policy { export company-packets; }

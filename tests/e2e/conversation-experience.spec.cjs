@@ -268,7 +268,7 @@ for (const blueprint of cases) {
           if (serviceReady(progress, executionId)) { outcome = "serving"; return true; }
         }
         await status(page, blueprint.id);
-        if (blueprint.id === "code_verifier" && !approvedRules) approvedRules = await reviewRules(page, testInfo);
+        if (blueprint.id === "software_verifier_suite" && !approvedRules) approvedRules = await reviewRules(page, testInfo);
         return false;
       }, { timeout: 12 * 60 * 1000, intervals: [1000, 2000, 3000] }).toBe(true);
       facts.outcome = outcome;

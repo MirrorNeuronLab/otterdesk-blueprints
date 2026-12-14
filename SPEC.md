@@ -46,10 +46,9 @@ information comes from each package, including its semantic release version.
 A package omitted from the inventory remains unpublished.
 
 Blueprint source can be an ordinary folder or a Git submodule. This catalog pins
-each submodule to a commit in its public
-`MirrorNeuronLab/mn-blueprint-<folder_name>` repository. GitHub source preparation
-must materialize that recorded commit, including nested submodules, rather than
-following a branch tip. Local development reads folders as they exist without
+each submodule to a commit in the public `MirrorNeuronLab` repository listed in
+`.gitmodules`. GitHub source preparation materializes the recorded commit,
+including nested submodules. Local development reads folders as they exist without
 Git updates or checkout changes. The inventory and package contracts are the
 same for either storage form. The catalog and its submodules use `development`
 for ongoing work. Production promotion fast-forwards child repositories to the

@@ -5,6 +5,8 @@ Python workers use Python 3.12, matching the MirrorNeuron runtime and SDK. Pytho
 `otterdesk-blueprints` is a self-contained OtterDesk-facing worker blueprint catalog. Each blueprint folder includes
 its own manifest, configuration, payloads, README, and user-facing `SPEC.md`.
 
+The [runtime compatibility inventory](docs/wasm-portability.md) lists the Wasm stages, complete workflow requirements and WIT coverage of all packaged skills.
+
 Domain hooks access models through `mn_sdk.blueprint.models`. Each blueprint declares its product behavior, skills and SDK components. RAG and OCR components own the model specifications for their operations.
 
 All published blueprints declare the Markdown context profile.
@@ -21,10 +23,9 @@ For a new co-worker, follow [How to create an OtterDesk blueprint](how_to_create
 
 ## Blueprint repositories
 
-Each blueprint has a public repository named
-`MirrorNeuronLab/mn-blueprint-<folder_name>` and is pinned here as a Git
-submodule. This includes the two GTM packages; `index.json` still controls which
-packages are published in the catalog.
+Each blueprint submodule points to a public `MirrorNeuronLab` repository listed
+in `.gitmodules`. The catalog pins each submodule to a commit, including the two
+GTM packages. `index.json` controls which packages appear in the catalog.
 
 Clone the catalog and its pinned blueprints:
 
@@ -176,7 +177,7 @@ ordered taxonomy; each manifest references its category in `extensions/product.j
 
 | Blueprint | Category | Purpose |
 | --- | --- | --- |
-| [`general_assistant`](general_assistant/README.md) | Other | Computer Use: Mac tasks through a dedicated native helper, the system default LLM, 24 GB RAM and private Membrane navigation memory. |
+| [`general_computer_use`](general_computer_use/README.md) | Other | Computer Use: Mac tasks through a dedicated native helper, the system default LLM, 24 GB RAM and private Membrane navigation memory. |
 | [`gtm_planner`](gtm_planner/README.md) | Business | Plans marketing work and publishes bounded collaboration packets. |
 | [`gtm_executor`](gtm_executor/README.md) | Business | Executes approved marketing work through declared tools and Job collaboration. |
 | [`drug_discovery_research_assistant`](drug_discovery_research_assistant/README.md) | Research | Runs one discovery cycle, evaluates five distinct molecules, writes a review packet to `~/Downloads/drug-discovery-research-assistant`, and completes. |
@@ -198,7 +199,9 @@ ordered taxonomy; each manifest references its category in `extensions/product.j
 | [`microduck_controller`](microduck_controller/README.md) | Physical AI | Lets an OtterDesk user control the live Microduck MuJoCo simulation in ordinary language through bounded MCP actions, deterministic ball navigation, and stoppable continuous free play. |
 | [`litigation_analyst`](litigation_analyst/README.md) | Business | Investigates legal-document folders with exact citations, bounded hypotheses, graph tools, and a draft audit trail. Defaults to public EMC2 sample data on Docker workers. |
 | [`financial_advisor`](financial_advisor/README.md) | Business | Reviews financial documents and prepares a grounded advisory packet. |
-| [`vc_assistant`](vc_assistant/README.md) | Business | Produces early diligence reports from startup document packets. |
+| [`vc_assistant_wasm`](vc_assistant_wasm/README.md) | Business | Preferred VC screening blueprint. All 22 workers use Wasmtime and consume skills through WIT. |
+| [`vc_assistant`](vc_assistant/README.md) | Business | Docker compatibility variant for Python workers processing startup document packets. |
+| [`vc_assistant_no_docker`](vc_assistant_no_docker/README.md) | Business | Native Python compatibility variant for HostLocal installations. |
 
 ## Folder Contract
 
@@ -268,7 +271,7 @@ The `software_architecture_advisor` blueprint accepts a public HTTPS GitHub repo
 SDK workflow capabilities are declared in the `packages` array in
 `dependencies.json`. Domain skills belong in `skills` and agents in `agents`.
 
-A Docker blueprint can mix Python skills, npm libraries and GitHub Agent Skills in the same `skills` array. Keep the existing `pip` record for Python. For example, these declarations prepare the Vercel SDK for worker imports and make Slack available for a job to connect:
+Docker workers and native HostLocal Python workers can mix Python skills, npm libraries and GitHub Agent Skills in the same `skills` array. Keep the existing `pip` record for Python. For example, these declarations prepare the Vercel SDK for worker imports and make Slack available for a job to connect:
 
 ```json
 {
@@ -279,7 +282,7 @@ A Docker blueprint can mix Python skills, npm libraries and GitHub Agent Skills 
 }
 ```
 
-Preparation locks npm versions and integrity hashes and stages the Agent Skill from an exact Git commit. A new Agent Skill stays disabled until `mn job skills enable vercel-connect --job-id <job-id>` or a successful explicit Slack connection. Use `mn job integrations add slack --job-id <job-id>` to make Slack visible without enabling delivery. Use `mn job connect slack --name acme-slack --job-id <job-id>` to authorize and select a public channel. CCTV declares the Agent Skill and runs Slack calls through OtterDesk’s managed service.
+Preparation locks npm versions and integrity hashes and stages the Agent Skill from an exact Git commit. Workers can locate installed npm packages through `MN_NPM_MODULES`. Docker images use `/node_modules`. Native workers use the selected host’s cache and require npm on that host. A new Agent Skill stays disabled until `mn job skills enable vercel-connect --job-id <job-id>` or a successful explicit Slack connection. Use `mn job integrations add slack --job-id <job-id>` to make Slack visible without enabling delivery. Use `mn job connect slack --name acme-slack --job-id <job-id>` to authorize and select a public channel. CCTV declares the Agent Skill and runs Slack calls through OtterDesk’s managed service.
 Every package and skill declaration uses `type: "pip"`, `source: "gar"`, its full
 Python distribution name, and a pinned release version. For example:
 
@@ -420,10 +423,10 @@ tools and an installed supervision Skill. Optional conversation tools follow
 | Litigation analyst | Common supervision |
 | Mac security investigator | Common supervision |
 | Procurement manager | Common supervision |
-| General assistant | Common supervision |
+| Computer Use | Common supervision |
 | Web lab operator | Common supervision |
 | Software architecture advisor | Common supervision |
-| Code verifier | Common supervision |
+| Software verifier suite | Common supervision |
 | VC assistant | Common supervision |
 
 The `tests/test_mcp_*.py` suites verify installed manual and Skill digests,
@@ -432,18 +435,17 @@ checks. Domain control tests also exercise forwarding and worker registration.
 
 The MCP-enabled packages require the coordinated SDK family from `1.3.61.dev12` onward, below `2.0`. That floor accepts the matching local source revision and final `1.3.61` release; local installs keep their real SCM versions.
 
-## Software verifier family
+## Software verifier suite family
 
 Each standalone specialist requests one CPU core, 1 GiB of memory and 1 GiB of disk using Core’s shared allocation mode. Specialists inside a coordinated run use that job’s allocation.
 
-On an OtterDesk collaboration board, add Software verifier as the manager and
-the dedicated verifiers you want to involve. After rule approval, the manager
-queues only matching independent checks. Each specialist can work from its
-mailbox on its next normal run using the source captured for that assignment.
+Hire Software verifier suite in OtterDesk to add its coordinator and four specialists
+to one collaboration board. Read updates and answer any member in the shared suite chat. Start the coordinator and approve its rules. Each
+independent assignment starts the matching specialist with the captured source.
 The manager records outstanding checks and reviews late results against their
-original assignments.
+original assignments. Removing a specialist narrows coverage. Archiving the coordinator archives the original hires, including detached specialists.
 
-Run any specialist independently, or run the coordinator for one web report with four specialist tabs. Give either a source folder or a prepared Git comparison. The report connects a requirement in an analysis document to the generated test, the implementation, and the observed result where that mapping is available. It preserves suite-level provenance when a case has no recorded passage. The shared verification skill can collect named pytest cases in a local, network-isolated container and also accepts independently recorded CI results. The coordinator publishes findings, coverage gaps, and the verdict in JSON, Markdown and HTML.
+Run any specialist independently, or run the coordinator for one report covering functional intent, verified defects, integration and regression, security and authorization, and independent test quality. Give either a source folder or a prepared Git comparison. The report connects a requirement in an analysis document to the generated test, the implementation, and the observed result where that mapping is available. It preserves suite-level provenance when a case has no recorded passage. The shared verification skill can collect named pytest cases in a local, network-isolated container and also accepts independently recorded CI results. The coordinator publishes findings, coverage gaps, and the verdict in JSON, Markdown and HTML.
 
 [`software_verifier_suite`](software_verifier_suite/README.md) reads a local
 repository checkout or source/docs folder, extracts software expectations into
@@ -484,7 +486,7 @@ Historical migration measurements (CCTV 6.0 replaces its former implementation):
 | --- | ---: | ---: | ---: | ---: |
 | Architecture Advisor | 9,241 | 7,158 | -2,083 (-22.5%) | 79 → 50 |
 | CCTV Operator 5.x (retired) | 6,893 | 6,046 | -847 (-12.3%) | 44 → 46 |
-| Code Verifier | 1,354 | 1,321 | -33 (-2.4%) | 30 → 15 |
+| Software verifier suite | 1,354 | 1,321 | -33 (-2.4%) | 30 → 15 |
 | CT Reader | 247 | 193 | -54 (-21.9%) | 8 → 6 |
 | Drug Discovery Research Assistant | 3,590 | 2,887 | -703 (-19.6%) | 46 → 23 |
 | Financial Advisor | 3,462 | 2,796 | -666 (-19.2%) | 46 → 23 |

@@ -1,0 +1,15 @@
+{
+  "catalog_hash": "99d52e157ad21c130a1d2300223ceba80c4fc9ff26ef3a1ca3249c6ec46a08d5",
+  "generator": "synapsy",
+  "plan_hash": "8cbc64cc735b1ed84e844d3fe31c67d4a0d50f6ad7be91315d475a5fbf9f6197",
+  "references": [
+    "llm-fine-tune",
+    "mn.blocks.domain_operation@1",
+    "mn-agents.worker.python_host@1",
+    "mirrorneuron-docs-to-markdown-skill",
+    "google/gemma-4-E4B-it"
+  ],
+  "schema_hash": "88346866ff596e0b244bae65c3f661d16a0934c5209446f204f6ff6f256108dc",
+  "schema_source": "/Users/homer/Projects/mirror-neuron-set/mn-python-sdk/mn_sdk/blueprints/schemas",
+  "version": "0.1.0"
+}

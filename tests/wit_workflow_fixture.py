@@ -10,12 +10,12 @@ import subprocess
 from tempfile import TemporaryDirectory
 from threading import Thread
 
-from mn_sdk_common.committed_artifacts import CommittedJsonStore, COMMITTED_BYTES_VERSION, COMMITTED_JSON_VERSION
+from mn_sdk_common.committed_artifacts import CommittedArtifactConflict, CommittedJsonStore, COMMITTED_BYTES_VERSION, COMMITTED_JSON_VERSION
 
 LIMIT = 16 * 1024 * 1024
 
 
-def invoke_phase(config, payload, environment, *, service=None):
+def invoke_phase(config, payload, environment, *, service=None, timeout=30, output="result"):
     root = Path(environment["MN_BUNDLE_ROOT"])
     component = root / config["wasm_component"]
     if hashlib.sha256(component.read_bytes()).hexdigest() != component.stem:
@@ -28,6 +28,8 @@ def invoke_phase(config, payload, environment, *, service=None):
         if source := config.get("wasm_inputs"):
             if (root / source).is_dir():
                 shutil.copytree(root / source, job / "inputs")
+            elif (root / source).is_file():
+                shutil.copyfile(root / source, job / "inputs")
             elif config.get("wasm_optional_inputs"):
                 (job / "inputs").mkdir()
         def write(name, value):
@@ -39,7 +41,7 @@ def invoke_phase(config, payload, environment, *, service=None):
         with socket.socket(socket.AF_UNIX) as listener:
             listener.bind(path)
             listener.listen(1)
-            listener.settimeout(10)
+            listener.settimeout(timeout)
             def serve():
                 with listener.accept()[0] as conn, conn.makefile("rb") as stream:
                     while head := stream.read(4):
@@ -57,10 +59,16 @@ def invoke_phase(config, payload, environment, *, service=None):
                                 data=file.read_bytes()
                                 if args[1] and hashlib.sha256(data).hexdigest()!=args[1]:raise ValueError("artifact_integrity_error")
                                 value=data.decode()
-                            elif op == "artifacts.commit":
+                            elif op == "artifacts.verify":
+                                name, digest, expected_size = args
+                                data = store.path(name).read_bytes()
+                                if len(data) != expected_size or hashlib.sha256(data).hexdigest() != digest:
+                                    raise ValueError("artifact_integrity_error")
+                                value = "verified"
+                            elif op in {"artifacts.commit", "artifacts.commit-json"}:
                                 name,kind,content=args
                                 value=store.commit_bytes(name,content.encode(),kind=kind,
-                                    version=COMMITTED_JSON_VERSION if kind=="json" else COMMITTED_BYTES_VERSION,mode=0o644).to_dict()
+                                    version=COMMITTED_JSON_VERSION if kind=="json" or op=="artifacts.commit-json" else COMMITTED_BYTES_VERSION,mode=0o644).to_dict()
                             elif op == "artifacts.static-report":
                                 from mn_sdk_web_ui.report import static_run_report_handle
                                 value=static_run_report_handle(store.run_dir,args[0],title=args[2])
@@ -74,6 +82,8 @@ def invoke_phase(config, payload, environment, *, service=None):
                             else:
                                 raise ValueError("Unbound test service "+op)
                             reply={"ok":value if isinstance(value,str) else json.dumps(value)}
+                        except CommittedArtifactConflict:
+                            reply={"error":"artifact_conflict"}
                         except (KeyError, ValueError, RuntimeError) as exc:
                             reply={"error":str(exc)}
                         response=json.dumps(reply).encode()
@@ -81,8 +91,12 @@ def invoke_phase(config, payload, environment, *, service=None):
             worker=Thread(target=serve,daemon=True)
             worker.start()
             runner=os.environ.get("MN_WASMTIME_HOST_BIN","mn-wasmtime-runner")
-            completed=subprocess.run([shutil.which(runner) or runner,str(component),str(job),path],capture_output=True,timeout=30,env={})
+            completed=subprocess.run([shutil.which(runner) or runner,str(component),str(job),path],capture_output=True,timeout=timeout,env={})
             worker.join(10)
             if completed.returncode:
                 raise RuntimeError(completed.stderr.decode() or "WASI command failed")
-            return json.loads((job/"output.json").read_bytes())["outputs"]["result"]
+            # Commands that report on stdout (the mn-motifs gates) write no output file.
+            reported=job/"output.json"
+            raw=reported.read_bytes() if reported.is_file() else completed.stdout.decode().strip().splitlines()[-1]
+            outputs=json.loads(raw)["outputs"]
+            return outputs[output] if output else outputs

@@ -1,0 +1,10 @@
+package mirror-neuron:sdk@1.0.0;
+
+interface workflow-context {
+    index-document: func(arguments-json: string) -> result<string,string>;
+    review-memory: func(arguments-json: string) -> result<string,string>;
+    query-knowledge: func(arguments-json: string) -> result<string,string>;
+    action-budget: func(arguments-json: string) -> result<string,string>;
+    read-state: func(arguments-json: string) -> result<string,string>;
+    save-state: func(arguments-json: string) -> result<string,string>;
+}

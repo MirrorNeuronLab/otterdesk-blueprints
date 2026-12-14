@@ -1,0 +1,37 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/dependencies.schema.json",
+  "skills": [
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "macos_logs_skill",
+      "version": "1.0.0",
+      "sha256": "fd276742fdf5548b35c745fc355b4e0bea8d9418f0b147ced998258d0f347f52"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "temporal_graph_skill",
+      "version": "1.0.0",
+      "sha256": "093e5b5a8d429087b5822c600254abd287a64c3e3b6cbd74c34914d4af8b0743"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "web_report_skill",
+      "version": "1.0.0",
+      "sha256": "6cae5304f60bce353536c7ac54c1332c090e4a59a56a0cede0f4ac1ac8af37c8"
+    }
+  ],
+  "agents": [],
+  "packages": [
+    {
+      "type": "wit",
+      "source": "payload",
+      "name": "mn_sdk_workflow_context",
+      "version": "1.0.0",
+      "path": "wasm/packages/workflow-context.wasm",
+      "sha256": "4c4870e07dda95419994a2ac5311a4f68d0932758e781aa627da78650629f7a0"
+    }
+  ]
+}

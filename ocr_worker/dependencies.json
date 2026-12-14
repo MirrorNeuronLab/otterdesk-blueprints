@@ -13,7 +13,7 @@
       "name": "mirrorneuron-python-sdk",
       "source": "gar",
       "type": "pip",
-      "version": ">=1.4.1.dev46,<2"
+      "version": ">=1.4.1.dev129,<2"
     },
     {
       "name": "mn-python-sdk-common",
@@ -54,10 +54,13 @@
   ],
   "skills": [
     {
-      "name": "mirrorneuron-nvidia-ocr-skill",
-      "source": "gar",
-      "type": "pip",
-      "version": ">=1.4.1.dev10,<2"
+      "type": "microservice",
+      "source": "docker",
+      "name": "nvidia_ocr_skill",
+      "version": "1.0.0",
+      "sha256": "4dbf52c0602fd05faa583d188c9569d367886477181f6005cacae7cb9a9f6d42",
+      "service": "ocr",
+      "client_version": ">=1.4.1.dev36,<2"
     },
     {
       "name": "mirrorneuron-folder-files-skill",

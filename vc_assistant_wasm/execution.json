@@ -1,0 +1,803 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/execution.schema.json",
+  "policies": {
+    "recovery_mode": "manual_recover",
+    "workflow_budgets": {
+      "research_actions": {
+        "config_path": [
+          "research_budget",
+          "default_actions"
+        ],
+        "maximum": 100000
+      }
+    }
+  },
+  "agents": {
+    "registry": {
+      "startup_folder_watcher": {
+        "role": "Startup Folder Watcher",
+        "wit": "startup-folder-watcher"
+      },
+      "company_packet_grouper": {
+        "role": "Company Packet Grouper",
+        "wit": "company-packet-grouper"
+      },
+      "document_evidence_extractor": {
+        "role": "Document Evidence Extractor",
+        "wit": "document-evidence-extractor"
+      },
+      "claim_normalizer": {
+        "role": "Claim Normalizer",
+        "wit": "claim-normalizer"
+      },
+      "research_planner": {
+        "role": "Research Planner",
+        "wit": "research-planner"
+      },
+      "company_identity_researcher": {
+        "role": "Company Identity Researcher",
+        "lifecycle": {
+          "public_research": true
+        },
+        "wit": "company-identity-researcher"
+      },
+      "funding_researcher": {
+        "role": "Funding Researcher",
+        "lifecycle": {
+          "public_research": true
+        },
+        "wit": "funding-researcher"
+      },
+      "market_comp_researcher": {
+        "role": "Market And Comparable Researcher",
+        "lifecycle": {
+          "public_research": true
+        },
+        "wit": "market-comp-researcher"
+      },
+      "traction_verifier": {
+        "role": "Traction Verifier",
+        "lifecycle": {
+          "public_research": true
+        },
+        "wit": "traction-verifier"
+      },
+      "rendered_page_researcher": {
+        "role": "Rendered Page Researcher",
+        "lifecycle": {
+          "public_research": true
+        },
+        "wit": "rendered-page-researcher"
+      },
+      "research_reconciler": {
+        "role": "Research Reconciler",
+        "wit": "research-reconciler"
+      },
+      "wasm_valuation_calculator": {
+        "role": "Wasmtime valuation calculator",
+        "wit": "calculate-scores"
+      },
+      "berkus_scorer": {
+        "role": "Berkus Scorer",
+        "lifecycle": {
+          "method": "berkus_method"
+        },
+        "wit": "berkus-scorer"
+      },
+      "scorecard_bill_payne_scorer": {
+        "role": "Scorecard Bill Payne Scorer",
+        "lifecycle": {
+          "method": "scorecard_bill_payne_method"
+        },
+        "wit": "scorecard-bill-payne-scorer"
+      },
+      "risk_factor_summation_scorer": {
+        "role": "Risk Factor Summation Scorer",
+        "lifecycle": {
+          "method": "risk_factor_summation_method"
+        },
+        "wit": "risk-factor-summation-scorer"
+      },
+      "venture_capital_method_scorer": {
+        "role": "Venture Capital Method Scorer",
+        "lifecycle": {
+          "method": "venture_capital_method"
+        },
+        "wit": "venture-capital-method-scorer"
+      },
+      "first_chicago_scorer": {
+        "role": "First Chicago Scorer",
+        "lifecycle": {
+          "method": "first_chicago_method"
+        },
+        "wit": "first-chicago-scorer"
+      },
+      "comparables_market_multiple_scorer": {
+        "role": "Comparables Market Multiple Scorer",
+        "lifecycle": {
+          "method": "comparables_market_multiple_method"
+        },
+        "wit": "comparables-market-multiple-scorer"
+      },
+      "cost_to_duplicate_scorer": {
+        "role": "Cost To Duplicate Scorer",
+        "lifecycle": {
+          "method": "cost_to_duplicate_method"
+        },
+        "wit": "cost-to-duplicate-scorer"
+      },
+      "score_consistency_auditor": {
+        "role": "Score Consistency Auditor",
+        "wit": "score-consistency-auditor"
+      },
+      "company_report_writer": {
+        "role": "Company Report Writer",
+        "wit": "company-report-writer"
+      },
+      "batch_index_writer": {
+        "role": "Batch Index Writer",
+        "wit": "batch-index-writer"
+      }
+    }
+  },
+  "defaults": {
+    "worker": {
+      "uses": "mn-motifs.worker_wasmtime@1",
+      "with": {
+        "stereotype": [
+          "component_worker"
+        ]
+      }
+    }
+  },
+  "requirements": {
+    "cpu": {
+      "min_cores": 1
+    },
+    "disk": {
+      "min_gb": 1
+    },
+    "memory": {
+      "min_gb": 2
+    }
+  },
+  "workers": {
+    "groups": [
+      {
+        "steps": [
+          "extract_document_evidence",
+          "normalize_company_claims"
+        ],
+        "with": {
+          "wasm_component": "wasm/documents-worker.wasm",
+          "wit_skills": [
+            "actor_review_skill",
+            "mn_sdk_workflow_blocks",
+            "mn_sdk_workflow_context",
+            "docs_to_markdown_skill",
+            "evidence_engine_skill"
+          ],
+          "wasm_config_fields": {
+            "actor_review": [
+              "actor_review"
+            ],
+            "text_memory_enabled": [
+              "text_memory",
+              "enabled"
+            ]
+          },
+          "timeout_seconds": 3600,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          }
+        }
+      }
+    ],
+    "by_step": {
+      "compute_valuation_scores": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/valuation-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.import-block",
+            "artifacts.read",
+            "artifacts.commit-json"
+          ],
+          "wit_skills": [
+            "scoring_framework_skill"
+          ]
+        }
+      },
+      "detect_packet_changes": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/intake-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.commit-json",
+            "artifacts.import-block",
+            "skill.source-files.capture-input",
+            "skill.workflow-context.query-knowledge",
+            "skill.workflow-context.action-budget",
+            "model.generate-json",
+            "skill.workflow-context.review-memory"
+          ],
+          "wit_skills": [
+            "mn_sdk_source_files",
+            "mn_sdk_workflow_blocks",
+            "actor_review_skill",
+            "mn_sdk_workflow_context"
+          ],
+          "wasm_inputs": "runtime/mn_local_inputs/vc_documents",
+          "wasm_config": {
+            "payload_path": "runtime/mn_local_inputs/vc_documents",
+            "allowed_extensions": [
+              ".pdf",
+              ".txt",
+              ".md",
+              ".json",
+              ".csv",
+              ".doc",
+              ".docx",
+              ".docm",
+              ".ppt",
+              ".pptx",
+              ".pptm",
+              ".xls",
+              ".xlsx",
+              ".xlsm",
+              ".xlsb",
+              ".odt",
+              ".ods",
+              ".odp",
+              ".rtf",
+              ".epub",
+              ".png",
+              ".jpg",
+              ".jpeg",
+              ".tif",
+              ".tiff",
+              ".bmp",
+              ".webp"
+            ]
+          },
+          "wasm_config_fields": {
+            "force_reprocess": [
+              "cache_policy",
+              "force_reprocess"
+            ],
+            "actor_review": [
+              "actor_review"
+            ],
+            "default_document_folder": [
+              "inputs",
+              "payload",
+              "document_folder"
+            ],
+            "default_input_folder": [
+              "inputs",
+              "payload",
+              "input_folder"
+            ],
+            "default_output_folder": [
+              "inputs",
+              "payload",
+              "output_folder"
+            ],
+            "default_monitoring": [
+              "inputs",
+              "payload",
+              "monitoring"
+            ],
+            "default_force_reprocess": [
+              "inputs",
+              "payload",
+              "force_reprocess"
+            ],
+            "default_grouping": [
+              "inputs",
+              "payload",
+              "grouping"
+            ],
+            "default_field_profile": [
+              "inputs",
+              "payload",
+              "field_profile"
+            ],
+            "default_public_dataset": [
+              "inputs",
+              "payload",
+              "public_dataset"
+            ],
+            "default_supervisor_instructions": [
+              "inputs",
+              "payload",
+              "supervisor_instructions"
+            ],
+            "text_memory_enabled": [
+              "text_memory",
+              "enabled"
+            ]
+          }
+        }
+      },
+      "assemble_company_packets": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/intake-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.commit-json",
+            "artifacts.import-block",
+            "skill.workflow-context.query-knowledge",
+            "skill.workflow-context.action-budget",
+            "model.generate-json",
+            "skill.workflow-context.review-memory"
+          ],
+          "wit_skills": [
+            "mn_sdk_source_files",
+            "mn_sdk_workflow_blocks",
+            "actor_review_skill",
+            "mn_sdk_workflow_context"
+          ],
+          "wasm_config_fields": {
+            "actor_review": [
+              "actor_review"
+            ],
+            "text_memory_enabled": [
+              "text_memory",
+              "enabled"
+            ]
+          }
+        }
+      },
+      "extract_document_evidence": {
+        "with": {
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.import-block",
+            "artifacts.commit-json",
+            "model.generate-json",
+            "skill.workflow-context.query-knowledge",
+            "skill.workflow-context.action-budget",
+            "skill.workflow-context.review-memory",
+            "skill.docs-to-markdown.convert",
+            "skill.workflow-context.index-document"
+          ],
+          "wasm_config_fields": {
+            "source_context_enabled": [
+              "source_context",
+              "enabled"
+            ]
+          }
+        }
+      },
+      "normalize_company_claims": {
+        "with": {
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.import-block",
+            "artifacts.commit-json",
+            "model.generate-json",
+            "skill.workflow-context.query-knowledge",
+            "skill.workflow-context.action-budget",
+            "skill.workflow-context.review-memory",
+            "skill.workflow-context.read-state",
+            "skill.evidence-engine.score",
+            "skill.evidence-engine.combine",
+            "skill.evidence-engine.discover-truth"
+          ],
+          "wasm_config_fields": {
+            "fund_profile": [
+              "scoring",
+              "fund_profile"
+            ]
+          }
+        }
+      },
+      "plan_public_research": {
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/research-worker.wasm",
+          "wit_skills": [
+            "actor_review_skill",
+            "mn_sdk_workflow_blocks",
+            "mn_sdk_workflow_context",
+            "public_research_orchestrator_skill",
+            "web_browser_skill"
+          ],
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.import-block",
+            "artifacts.commit-json",
+            "model.generate-json",
+            "skill.workflow-context.query-knowledge",
+            "skill.workflow-context.action-budget",
+            "skill.public-research-orchestrator.research",
+            "skill.public-research-orchestrator.normalize-sources",
+            "skill.web-browser.browse",
+            "skill.workflow-context.review-memory"
+          ],
+          "wasm_config_fields": {
+            "actor_review": [
+              "actor_review"
+            ],
+            "internet_research": [
+              "internet_research"
+            ],
+            "financial_tools": [
+              "financial_tools"
+            ],
+            "agentic_research": [
+              "agentic_research"
+            ],
+            "quick_test": [
+              "execution",
+              "quick_test"
+            ],
+            "fund_profile": [
+              "scoring",
+              "fund_profile"
+            ],
+            "text_memory_enabled": [
+              "text_memory",
+              "enabled"
+            ]
+          },
+          "timeout_seconds": 3600,
+          "side_effect": "network_read",
+          "motifs": [
+            "mn-motifs.entity_queue@1"
+          ]
+        }
+      },
+      "collect_public_research": {
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/research-worker.wasm",
+          "wit_skills": [
+            "actor_review_skill",
+            "mn_sdk_workflow_blocks",
+            "mn_sdk_workflow_context",
+            "public_research_orchestrator_skill",
+            "web_browser_skill"
+          ],
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.import-block",
+            "artifacts.commit-json",
+            "model.generate-json",
+            "skill.workflow-context.query-knowledge",
+            "skill.workflow-context.action-budget",
+            "skill.public-research-orchestrator.research",
+            "skill.public-research-orchestrator.normalize-sources",
+            "skill.web-browser.browse",
+            "skill.workflow-context.review-memory"
+          ],
+          "wasm_config_fields": {
+            "actor_review": [
+              "actor_review"
+            ],
+            "internet_research": [
+              "internet_research"
+            ],
+            "financial_tools": [
+              "financial_tools"
+            ],
+            "agentic_research": [
+              "agentic_research"
+            ],
+            "quick_test": [
+              "execution",
+              "quick_test"
+            ],
+            "fund_profile": [
+              "scoring",
+              "fund_profile"
+            ],
+            "text_memory_enabled": [
+              "text_memory",
+              "enabled"
+            ]
+          },
+          "timeout_seconds": 3600,
+          "side_effect": "network_read",
+          "motifs": [
+            "mn-motifs.entity_queue@1"
+          ]
+        }
+      },
+      "reconcile_research_evidence": {
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/reconciliation-worker.wasm",
+          "wit_skills": [
+            "actor_review_skill",
+            "mn_sdk_workflow_blocks",
+            "mn_sdk_workflow_context",
+            "evidence_engine_skill",
+            "scoring_framework_skill"
+          ],
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.import-block",
+            "artifacts.commit-json",
+            "model.generate-json",
+            "skill.workflow-context.query-knowledge",
+            "skill.workflow-context.action-budget",
+            "skill.evidence-engine.score",
+            "skill.evidence-engine.combine",
+            "skill.evidence-engine.discover-truth",
+            "skill.workflow-context.review-memory"
+          ],
+          "wasm_config_fields": {
+            "actor_review": [
+              "actor_review"
+            ],
+            "internet_research": [
+              "internet_research"
+            ],
+            "financial_tools": [
+              "financial_tools"
+            ],
+            "agentic_research": [
+              "agentic_research"
+            ],
+            "quick_test": [
+              "execution",
+              "quick_test"
+            ],
+            "fund_profile": [
+              "scoring",
+              "fund_profile"
+            ],
+            "text_memory_enabled": [
+              "text_memory",
+              "enabled"
+            ]
+          },
+          "timeout_seconds": 3600
+        }
+      },
+      "calculate_valuation_scores": {
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/scoring-worker.wasm",
+          "wit_skills": [
+            "actor_review_skill",
+            "mn_sdk_workflow_blocks",
+            "mn_sdk_workflow_context",
+            "scoring_framework_skill"
+          ],
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.import-block",
+            "artifacts.commit-json",
+            "model.generate-json",
+            "skill.workflow-context.query-knowledge",
+            "skill.workflow-context.action-budget",
+            "skill.workflow-context.review-memory"
+          ],
+          "wasm_config_fields": {
+            "actor_review": [
+              "actor_review"
+            ],
+            "internet_research": [
+              "internet_research"
+            ],
+            "financial_tools": [
+              "financial_tools"
+            ],
+            "agentic_research": [
+              "agentic_research"
+            ],
+            "quick_test": [
+              "execution",
+              "quick_test"
+            ],
+            "fund_profile": [
+              "scoring",
+              "fund_profile"
+            ],
+            "text_memory_enabled": [
+              "text_memory",
+              "enabled"
+            ]
+          },
+          "timeout_seconds": 3600
+        }
+      },
+      "audit_valuation_analysis": {
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/scoring-worker.wasm",
+          "wit_skills": [
+            "actor_review_skill",
+            "mn_sdk_workflow_blocks",
+            "mn_sdk_workflow_context",
+            "scoring_framework_skill"
+          ],
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.import-block",
+            "artifacts.commit-json",
+            "model.generate-json",
+            "skill.workflow-context.query-knowledge",
+            "skill.workflow-context.action-budget",
+            "skill.workflow-context.review-memory"
+          ],
+          "wasm_config_fields": {
+            "actor_review": [
+              "actor_review"
+            ],
+            "internet_research": [
+              "internet_research"
+            ],
+            "financial_tools": [
+              "financial_tools"
+            ],
+            "agentic_research": [
+              "agentic_research"
+            ],
+            "quick_test": [
+              "execution",
+              "quick_test"
+            ],
+            "fund_profile": [
+              "scoring",
+              "fund_profile"
+            ],
+            "text_memory_enabled": [
+              "text_memory",
+              "enabled"
+            ]
+          },
+          "timeout_seconds": 3600
+        }
+      },
+      "write_company_reports": {
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/reports-worker.wasm",
+          "wit_skills": [
+            "actor_review_skill",
+            "mn_sdk_workflow_blocks",
+            "mn_sdk_workflow_context",
+            "docs_to_markdown_skill",
+            "client_report_skill",
+            "web_report_skill"
+          ],
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.import-block",
+            "artifacts.commit-json",
+            "model.generate-json",
+            "skill.web-report.render",
+            "skill.workflow-context.query-knowledge",
+            "skill.workflow-context.action-budget",
+            "artifacts.commit",
+            "skill.workflow-context.review-memory"
+          ],
+          "wasm_config_fields": {
+            "actor_review": [
+              "actor_review"
+            ],
+            "internet_research": [
+              "internet_research"
+            ],
+            "financial_tools": [
+              "financial_tools"
+            ],
+            "agentic_research": [
+              "agentic_research"
+            ],
+            "quick_test": [
+              "execution",
+              "quick_test"
+            ],
+            "fund_profile": [
+              "scoring",
+              "fund_profile"
+            ],
+            "text_memory_enabled": [
+              "text_memory",
+              "enabled"
+            ]
+          },
+          "timeout_seconds": 3600,
+          "side_effect": "internal_write"
+        }
+      },
+      "publish_batch_summary": {
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/reports-worker.wasm",
+          "wit_skills": [
+            "actor_review_skill",
+            "mn_sdk_workflow_blocks",
+            "mn_sdk_workflow_context",
+            "docs_to_markdown_skill",
+            "client_report_skill",
+            "web_report_skill"
+          ],
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.import-block",
+            "artifacts.commit-json",
+            "model.generate-json",
+            "skill.web-report.render",
+            "skill.workflow-context.query-knowledge",
+            "skill.workflow-context.action-budget",
+            "artifacts.commit",
+            "artifacts.static-report",
+            "artifacts.publish",
+            "skill.workflow-context.save-state",
+            "skill.docs-to-markdown.convert",
+            "skill.workflow-context.review-memory",
+            "skill.workflow-context.index-document"
+          ],
+          "wasm_config_fields": {
+            "actor_review": [
+              "actor_review"
+            ],
+            "internet_research": [
+              "internet_research"
+            ],
+            "financial_tools": [
+              "financial_tools"
+            ],
+            "agentic_research": [
+              "agentic_research"
+            ],
+            "quick_test": [
+              "execution",
+              "quick_test"
+            ],
+            "fund_profile": [
+              "scoring",
+              "fund_profile"
+            ],
+            "text_memory_enabled": [
+              "text_memory",
+              "enabled"
+            ],
+            "source_context_enabled": [
+              "source_context",
+              "enabled"
+            ]
+          },
+          "timeout_seconds": 3600,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          },
+          "side_effect": "internal_write"
+        }
+      }
+    }
+  },
+  "mode": "compiled",
+  "job_name": "vc-assistant-wasm"
+}

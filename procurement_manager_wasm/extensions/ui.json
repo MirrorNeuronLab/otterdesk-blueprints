@@ -1,0 +1,107 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/extensions/ui.schema.json",
+  "web_ui": {
+    "enabled": true,
+    "adapter": "static_html",
+    "kind": "output",
+    "title": "Purchase review",
+    "description": "Review the purchase assessment, supplier evidence and terms that still need checking."
+  },
+  "starter_questions": [
+    "Can I try the fictional offline quote comparison?",
+    "What purchase brief and must-have requirements do you need?",
+    "Why did this option lead, and what could change the comparison?"
+  ],
+  "setup_guide": {
+    "schema": "otterdesk.setup_guide.v1",
+    "introduction": "Try the fictional workstation quotes to see how price and missing terms affect a purchase decision. For your own comparison, tell me what you need to buy and what it must achieve.",
+    "sample": {
+      "available": true,
+      "title": "Simulation: GPU workstation quotes",
+      "description": "Compare three fictional vendors’ workstation quotes offline.",
+      "expected_output": "A 36-month cost comparison and the outcome of your simulated reviews in Chat.",
+      "values": {
+        "inputs.payload.item_description": "Compare five GPU workstations from three fictional suppliers for sensitive internal datasets.",
+        "inputs.payload.input_folder": "@/examples/procurement_case"
+      }
+    },
+    "real": {
+      "introduction": "Describe the purchase and the outcome you need. Include a firm budget or deadline if you have one.",
+      "values": {
+        "inputs.payload.input_folder": "",
+        "inputs.payload.item_description": ""
+      }
+    },
+    "fields": [
+      {
+        "path": "inputs.payload.item_description",
+        "label": "What do you need to buy, and what must it achieve?",
+        "description": "Include quantity and non-negotiable requirements. Add a firm budget or deadline if you have one; say when a detail is still unknown.",
+        "type": "textarea",
+        "role": "input",
+        "required": true
+      },
+      {
+        "path": "inputs.payload.input_folder",
+        "label": "Supporting documents folder",
+        "description": "Optional quotes, requirements, research links, spreadsheets, PDFs, or images for this purchase.",
+        "type": "local_path",
+        "path_kind": "directory"
+      },
+      {
+        "path": "inputs.payload.budget",
+        "label": "Maximum all-in budget",
+        "description": "Optional purchase ceiling, including tax, shipping and deployment. Leave it unset for an exploratory comparison; affordability will remain unverified.",
+        "type": "number",
+        "minimum": 0
+      },
+      {
+        "path": "inputs.payload.location",
+        "label": "Location",
+        "description": "The delivery, use, property, or travel location that affects availability and cost.",
+        "type": "text"
+      },
+      {
+        "path": "inputs.payload.priorities",
+        "label": "Priorities",
+        "description": "List the factors the comparison should favor, one per line.",
+        "type": "textarea"
+      },
+      {
+        "path": "inputs.payload.constraints",
+        "label": "Must-have requirements",
+        "description": "Only non-negotiable requirements belong here. Keep preferences in Priorities; a failed must-have excludes an option.",
+        "type": "domain_value"
+      },
+      {
+        "path": "inputs.payload.analysis",
+        "label": "Cost assumptions",
+        "description": "Planning estimates for the cost horizon, use, labor, downtime, tax and resale value. Review them when interpreting costs; these are not supplier facts.",
+        "type": "domain_value"
+      },
+      {
+        "path": "inputs.payload.output_folder",
+        "label": "Output folder",
+        "description": "Where the completed purchasing packet should be copied.",
+        "type": "local_path",
+        "path_kind": "directory"
+      },
+      {
+        "path": "inputs.payload.supervisor_instructions",
+        "label": "Saved instructions",
+        "type": "textarea",
+        "value_type": "array",
+        "required": false,
+        "default": [],
+        "description": "Manage explicit preferences and working rules in Chat > Memory. Applies to future runs."
+      }
+    ],
+    "prompt_file": "@/payloads/prompts/setup.md",
+    "run_guidance": {
+      "on_start": "I’ll compare requirements, known costs and missing terms so you can see which options are ready for review.",
+      "report_ready": "Expand the report and start with the Decision brief to see which purchase terms still need checking.",
+      "output_ready": "Open procurement_manager_report.md and read the Decision brief before comparing the quoted costs.",
+      "web_ui_ready": "Open the purchase review to see the quote evidence and review outcome."
+    }
+  }
+}

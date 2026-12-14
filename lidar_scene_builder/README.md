@@ -26,7 +26,9 @@ stores the points in another format.
 
 ## Run and review
 
-The co-worker runs on Linux x86-64 under Docker with the NVIDIA Container
+Wasmtime checks the PLY header of the staged scan before the converter runs. Rebuild this command with `python -m mn_sdk.blueprint.wit_build ./lidar_scene_builder` from the catalog root.
+
+The NuRec converter runs on Linux x86-64 under Docker with the NVIDIA Container
 Toolkit, driver R580 or later, and one supported CUDA-capable NVIDIA GPU with
 at least 48 GiB of GPU memory. Worker preparation pulls the pinned NuRec image
 from NGC and installs the Ubuntu Python environment for MirrorNeuron.

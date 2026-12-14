@@ -1,0 +1,5 @@
+package mirror-neuron:skills@1.0.0;
+
+interface scoring-framework {
+    evidence-status: func(score-json: option<string>, minimum: option<s64>) -> result<string, string>;
+}

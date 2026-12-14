@@ -23,20 +23,32 @@
   "policies": {
     "constraints": [{ "attribute": "cpu.arch", "operator": "in", "value": ["x86_64", "amd64"] }]
   },
-  "agents": { "registry": {} },
-  "defaults": {
-    "worker": {
-      "uses": "mn-agents.worker.python_docker@1",
-      "with": {
-        "docker_worker_image": "docker_worker",
-        "build_context": ".",
-        "dockerfile": "docker_worker/Dockerfile",
-        "image": "mirror-neuron/lidar-scene-builder:0.1.0",
-        "python_executable": "/opt/mn-venv/bin/python3",
-        "gpus": "all",
-        "stereotype": ["blueprint_docker_worker", "internal_write_worker"],
-        "upload_paths": [{ "source": "domain", "target": "domain" }],
-        "workdir": "/app"
+  "agents": { "registry": { "scan_inspector": { "role": "Check the admitted PLY header", "wit": "check-scan" } } },
+  "workers": {
+    "by_step": {
+      "check_scan": {
+        "uses": "mn-agents.worker.wasmtime@1",
+        "with": {
+          "stereotype": ["component_worker"],
+          "wasm_component": "wasm/workflow.wasm",
+          "wasm_inputs": "mn_local_inputs/scan.ply",
+          "wasm_capabilities": ["artifacts.commit-json"],
+          "wasm_config_fields": { "scan_file": ["inputs", "payload", "scan_file"] }
+        }
+      },
+      "convert_scan": {
+        "uses": "mn-agents.worker.python_docker@1",
+        "with": {
+          "docker_worker_image": "docker_worker",
+          "build_context": ".",
+          "dockerfile": "docker_worker/Dockerfile",
+          "image": "mirror-neuron/lidar-scene-builder:0.1.0",
+          "python_executable": "/opt/mn-venv/bin/python3",
+          "gpus": "all",
+          "stereotype": ["blueprint_docker_worker", "internal_write_worker"],
+          "upload_paths": [{ "source": "domain", "target": "domain" }],
+          "workdir": "/app"
+        }
       }
     }
   }

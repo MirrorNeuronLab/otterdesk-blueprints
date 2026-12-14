@@ -1,0 +1,69 @@
+"""Generate writing with a selected adapter and serve private queued requests."""
+
+from uuid import uuid4
+
+from .gemma import MODEL_REVISION, LocalGemma, adapter_directory
+from .prompts import bounded_text, writing_prompt
+from .store import (
+    active_directory,
+    identifier,
+    private_directory,
+    profile_lock,
+    read_json,
+    write_json,
+)
+
+
+def selected_adapter(profile, version=None):
+    directory = active_directory(profile, "versions", version)
+    info = read_json(directory / "model.json")
+    if info["adapter"] != directory.name or info["revision"] != MODEL_REVISION:
+        raise ValueError("The saved adapter does not match the pinned Gemma revision.")
+    return directory, info
+
+
+def generate(profile, text, *, draft, max_words, version=None):
+    prompt = writing_prompt(text, draft=draft, max_words=max_words)
+    directory, _ = selected_adapter(profile, version)
+    with LocalGemma.load(adapter_directory(directory)) as model:
+        result = bounded_text(model.generate(prompt, max_words), max_words)
+    if not result:
+        raise RuntimeError(
+            "The model returned no writing. Check the request and adapter."
+        )
+    return {"adapter": directory.name, "text": result, "words": len(result.split())}
+
+
+def queue_request(profile, text, *, draft, max_words):
+    writing_prompt(text, draft=draft, max_words=max_words)
+    directory, _ = selected_adapter(profile)
+    requests = private_directory(profile / "requests", create=True)
+    request_id = uuid4().hex
+    write_json(
+        requests / f"{request_id}.json",
+        {
+            "text": text,
+            "draft": draft,
+            "max_words": max_words,
+            "version": directory.name,
+        },
+    )
+    return request_id
+
+
+def request_result(profile, request_id):
+    requests = private_directory(profile / "requests")
+    return read_json(requests / f"{identifier(request_id)}.result.json")
+
+
+def process_request(profile, request_id):
+    requests = private_directory(profile / "requests")
+    key = identifier(request_id)
+    with profile_lock(profile):
+        destination = requests / f"{key}.result.json"
+        if destination.exists():
+            return read_json(destination)
+        request = read_json(requests / f"{key}.json")
+        result = generate(profile, **request)
+        write_json(destination, result)
+        return result

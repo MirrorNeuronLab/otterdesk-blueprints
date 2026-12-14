@@ -22,7 +22,7 @@ def test_reviewer_builds_explicit_sandbox_context_before_provisioning(tmp_path, 
 
     def execute(args, **kwargs):
         commands.append(args)
-        if args[:2] == ["docker", "build"]:
+        if args[:2] == ["podman", "build"]:
             assert "iproute2" in (Path(args[-1]) / "Dockerfile").read_text()
         return subprocess.CompletedProcess(args, int(args[1:3] == ["sandbox", "get"]), "", "")
 
@@ -39,7 +39,7 @@ def test_reviewer_builds_explicit_sandbox_context_before_provisioning(tmp_path, 
                                         submission_id="test-submission", run_id="test-run")
     prepared = json.loads(submission.manifest_json)["agents"]["nodes"][0]["config"]
     assert [args[:2] for args in commands] == [
-        ["/test/bin/openshell", "sandbox"], ["docker", "build"],
+        ["/test/bin/openshell", "sandbox"], ["podman", "build"],
         ["/test/bin/openshell", "sandbox"], ["/test/bin/openshell", "sandbox"],
     ]
     create = commands[-1]
@@ -48,21 +48,21 @@ def test_reviewer_builds_explicit_sandbox_context_before_provisioning(tmp_path, 
 
 
 def test_docker_worker_accepts_sdk_skill_preparation(tmp_path):
-    from mn_sdk.blueprints import read_blueprint
+    from mn_sdk.blueprints import compile_blueprint, read_blueprint
     from mn_sdk.skill_worker_preparation import prepare_skill_worker_assets
 
     root = Path(__file__).resolve().parents[2] / "software_architecture_advisor"
-    assets = {asset.path for asset in read_blueprint(root).assets}
+    package = read_blueprint(root)
+    assets = {asset.path for asset in package.assets}
     dockerfile = (root / "payloads/docker_worker/Dockerfile").read_text()
     for line in dockerfile.splitlines():
         if line.startswith("COPY "):
             source = "payloads/" + line.split()[1]
             assert any(path == source or (source.endswith("/") and path.startswith(source))
                        for path in assets), source
-    execution = json.loads((root / "execution.json").read_text())
-    config = dict(next(group["with"] for group in execution["workers"]["groups"]
-                       if group["uses"] == "mn-agents.worker.python_docker@1"))
-    config["runner_module"] = "MirrorNeuron.Runner.DockerWorker"
+    workers = compile_blueprint(package).manifest["agents"]["nodes"]
+    config = next(node["config"] for node in workers
+                  if node.get("config", {}).get("runner_module") == "MirrorNeuron.Runner.DockerWorker")
     manifest = {
         "skill_dependencies": [{"name": "fixture-skill", "version": "1.0", "type": "pip", "source": "gar"}],
         "agents": {"nodes": [{"node_id": "capture", "config": config}]},

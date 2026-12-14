@@ -18,8 +18,8 @@ from mn_sdk.context_engine import blueprint_requires_context_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads((ROOT / "index.json").read_text())
-ACTIVE = {"software_architecture_advisor", "litigation_analyst", "vc_assistant", "mac_security_investigator", "general_assistant"}
-SOURCE_ACTIVE = {"drug_discovery_research_assistant", "general_assistant", "ct_reader", "cctv_operator"}
+ACTIVE = {"software_architecture_advisor", "litigation_analyst", "vc_assistant", "mac_security_investigator", "general_computer_use"}
+SOURCE_ACTIVE = {"drug_discovery_research_assistant", "general_computer_use", "ct_reader", "cctv_operator"}
 
 
 @pytest.mark.parametrize("name", CATALOG)

@@ -1,5 +1,7 @@
 # Transcription worker
 
+The `nvidia_transcribe_skill` dependency uses a separate GPU microservice. `dependencies.json` pins the WIT adapter and selects the lightweight Python client for this Docker worker. The `transcribe` entry in `execution.json` pins the serving image and owns readiness, GPU and cache settings.
+
 Run progress shows **Scan audio folder**, **Prepare recordings**, and
 **Transcribe recordings**. The first step captures supported recordings from
 the selected folder. The second converts them to a consistent audio format and

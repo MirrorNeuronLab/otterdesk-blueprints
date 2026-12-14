@@ -82,3 +82,7 @@ failure is a failure, with its explanation reviewed separately; it never counts
 as a completed co-worker journey. Inspect every transcript and screenshot before
 claiming experience quality: green transport and artifact checks alone are
 insufficient.
+
+## Offline verifier report
+
+Run `node tests/e2e/verifier-report.cjs /path/to/dispatch-review/web/index.html` against the published **Sample dispatch review**. This checks section navigation, source and defect links, width changes, printing all five sections and reopening the standalone export. A second argument selects a directory for the exported HTML, PDF and screenshots. The check uses the desktop checkout's Playwright dependency. Set `OTTERDESK_APP_ROOT` when the checkout is elsewhere.

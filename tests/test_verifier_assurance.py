@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from mn_comparison_evidence_skill import assess, select
-from software_verifier_suite.payloads.domain import assurance_basis, assurance_findings
+from software_verifier_suite.reference.domain import assurance_basis, assurance_findings
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "software_verifier_suite" / "examples" / "dispatch_review"
 UI = json.loads((EXAMPLE.parents[1] / "extensions/ui.json").read_text())["setup_guide"]["sample"]["values"]

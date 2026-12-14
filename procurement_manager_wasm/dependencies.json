@@ -1,0 +1,44 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/dependencies.schema.json",
+  "skills": [
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "docs_to_markdown_skill",
+      "version": "1.0.0",
+      "sha256": "0589ebba23ed49e0544eb72ba9b9b85d691ec4154d7bbe9b05429cd46deb6a72"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "public_research_orchestrator_skill",
+      "version": "1.0.0",
+      "sha256": "493e01609b0dc25e2794dbe57a3bc5d188854b542eb90a749cfec2041da7dfc8"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "web_browser_skill",
+      "version": "1.0.0",
+      "sha256": "47558723dcf7bdcaf9088077f94838eec049851bfa5b774ec15242f7ffa9444c"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "web_report_skill",
+      "version": "1.0.0",
+      "sha256": "6cae5304f60bce353536c7ac54c1332c090e4a59a56a0cede0f4ac1ac8af37c8"
+    }
+  ],
+  "agents": [],
+  "packages": [
+    {
+      "type": "wit",
+      "source": "payload",
+      "name": "mn_sdk_source_files",
+      "version": "1.0.0",
+      "path": "wasm/packages/source-files.wasm",
+      "sha256": "60cf0ac4009f51f074127da37b07878b59db038f397b8cad836ae0fde0707498"
+    }
+  ]
+}

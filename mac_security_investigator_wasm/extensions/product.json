@@ -1,0 +1,37 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/extensions/product.schema.json",
+  "category": "Engineering",
+  "intent": {
+    "problem": "Security events are hard to interpret as they happen.",
+    "target_users": "Mac owners and local security reviewers.",
+    "safety": {
+      "enabled": true,
+      "mode": "review_only",
+      "reason": "Read existing evidence, preserve uncertainty, and never remediate the machine.",
+      "blocked_actions": [
+        "source_execution",
+        "remediation",
+        "credential_extraction",
+        "external_evidence_transfer",
+        "continuous_monitoring"
+      ]
+    }
+  },
+  "product": {
+    "agent_role": "Local Mac security co-worker",
+    "benefit": "See which observed security events need review and what supports each assessment.",
+    "problem": "Live system logs are noisy and individual events need context.",
+    "how_it_works": "Observes two minutes of new macOS unified log events and checks them for specific security signals.",
+    "input": "Output folder. Live log collection starts automatically with each run.",
+    "output": "Web report with assessment, timestamped evidence and coverage. JSON and Markdown copies are also saved.",
+    "runtime_features": [
+      "Live macOS unified log observation",
+      "Evidence-backed review",
+      "Coverage and collection receipts",
+      "Local history"
+    ],
+    "target_users": "Mac owners and local security reviewers.",
+    "simulation_type": "Each run watches the submitting Mac.",
+    "customizable_for": "Local read-only security observation."
+  }
+}

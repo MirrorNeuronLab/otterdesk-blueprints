@@ -297,10 +297,31 @@ def test_cycle_reports_replace_the_previous_assessment_and_keep_private_data_out
                "public_facts": [{"claim": "A checked quotation", "source_url": "https://bibblio.app/"}],
                "pending": 1, "sent": 4, "needs_review": 2}
     private = "private-recipient@example.invalid"
-    monkeypatch.setattr(service, "source_manifest", lambda _: definition)
-    monkeypatch.setattr(service, "receive_input", lambda *_args, **_kwargs: SimpleNamespace(payload={}))
-    monkeypatch.setattr(service, "current_job_id", lambda: "job")
+    from mn_sdk.blueprint import context, services, steps
+    from mn_prototype_supervised_service_agent import ServiceContext
+    from workspace_paths import companion_workspace
+    import mn_prototype_supervised_service_agent as supervisor
+    import shutil
+
+    package = ROOT / ("gtm_" + role)
+    catalog = Path(os.environ.get("MN_MOTIFS_ROOT") or companion_workspace(ROOT) / "mn-motifs")
+    reference = "mn-motifs.supervised_service@1"
+    binding = next(p for p in json.loads((package / "dependencies.json").read_text())["motifs"] if p["uses"] == reference)
+    entry = next(p for p in json.loads((catalog / "index.json").read_text())["motifs"] if p["uses"] == reference)
+    relative = f"wasm/motifs/{binding['sha256']}.wasm"
+    target = tmp_path / relative
+    target.parent.mkdir(parents=True)
+    shutil.copyfile(catalog / entry["path"], target)
+    monkeypatch.setenv("MN_BUNDLE_ROOT", str(tmp_path))
+    monkeypatch.setenv("MN_MOTIF_COMPONENTS", json.dumps({reference: relative}))
+
+    monkeypatch.setattr(context, "source_manifest", lambda _: definition)
+    monkeypatch.setattr(steps, "receive_input", lambda *_args, **_kwargs: SimpleNamespace(payload={}))
+    monkeypatch.setattr(services, "current_job_id", lambda: "job")
     monkeypatch.setattr(service, "runtime_context_for_step", lambda **_: runtime)
+    stop = threading.Event()
+    monkeypatch.setattr(stop, "wait", lambda _timeout: stop.is_set())
+    monkeypatch.setattr(supervisor, "ServiceContext", lambda **options: ServiceContext(stop_event=stop, **options))
     pages = []
 
     def observe(context, stop_event):
@@ -309,21 +330,21 @@ def test_cycle_reports_replace_the_previous_assessment_and_keep_private_data_out
             raise ValueError(private)
         return checked
 
-    def run_two_cycles(spec):
-        def execute_cycles(*, context):
-            for _ in range(2):
-                spec.cycle(context)
-                page = (output / "web/index.html").read_bytes()
-                for directory in (run, output):
-                    assert (directory / "web/index.html").read_bytes() == page
-                    handle = json.loads((directory / "web_ui.json").read_text())
-                    assert Path(handle["path"]) == directory / "web/index.html"
-                    assert handle["metadata"]["sha256"] == sha256(page).hexdigest()
-                assert private not in page.decode()
-                pages.append(page.decode())
-        return execute_cycles
+    project = service.publish_cycle_report
 
-    monkeypatch.setattr(service, "create_agent", run_two_cycles)
+    def read_report(context, snapshot):
+        project(context, snapshot)
+        page = (output / "web/index.html").read_bytes()
+        for directory in (run, output):
+            assert (directory / "web/index.html").read_bytes() == page
+            handle = json.loads((directory / "web_ui.json").read_text())
+            assert Path(handle["path"]) == directory / "web/index.html"
+            assert handle["metadata"]["sha256"] == sha256(page).hexdigest()
+        assert private not in page.decode()
+        pages.append(page.decode())
+
+    runtime["config"]["service"] = {"max_cycles": 2}
+    monkeypatch.setattr(service, "publish_cycle_report", read_report)
     monkeypatch.setattr(cycle, "cycle", observe)
     service.run_service(SimpleNamespace(config={}))
     evidence = "A checked quotation" if role == "planner" else "Provider-accepted recipients"

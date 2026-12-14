@@ -1,0 +1,6 @@
+package otterdesk:vc-assistant-wasm@1.0.0;
+
+world valuation-worker {
+    import mirror-neuron:blueprints/valuation@1.0.0;
+    import mirror-neuron:run/artifacts@1.0.0;
+}

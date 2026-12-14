@@ -10,6 +10,13 @@
       "label": "Check LiDAR scan",
       "goal": "Validate the staged point cloud header before running the exporter.",
       "needs": [],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "scan_inspector",
+          "fields": { "scan_file": { "$ref": "run_input", "path": ["scan_file"] } }
+        }
+      },
       "control": { "timeout_seconds": 60, "retry": { "max_attempts": 1 } }
     },
     {

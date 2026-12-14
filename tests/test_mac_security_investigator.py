@@ -70,7 +70,7 @@ def store(tmp_path, scans):
     value.close()
 
 
-def test_catalog_compiles_four_bounded_host_specialists():
+def test_catalog_compiles_local_capture_and_scoped_wasm_history():
     package = read_blueprint(ROOT)
     manifest = compile_blueprint(package).manifest
     assert manifest["runtime"]["placement"]["must_run_local"] is True
@@ -79,13 +79,23 @@ def test_catalog_compiles_four_bounded_host_specialists():
     assert package.extension("mn.storage")["resources"][0]["path"] == "state"
     assert package.extension("mn.context")["text_memory"]["enabled"]
     sdk = next(p for p in package.document("dependencies")["packages"] if p["name"] == "mirrorneuron-python-sdk")
-    assert sdk["version"] == ">=1.4.1.dev46,<2"
+    assert sdk["version"] == ">=1.4.1.dev112,<2"
     assert "mirrorneuron-macos-logs-skill" in {p["name"] for p in package.document("dependencies")["skills"]}
     workers = [n for n in manifest["agents"]["nodes"]
                if n.get("config", {}).get("environment", {}).get("MN_WORKFLOW_STEP_HANDLER")]
     assert len(workers) == 4
-    assert all(n["config"]["runner_module"] == "MirrorNeuron.Runner.HostLocal" for n in workers)
-    assert all(n["config"]["environment"]["MN_WORKFLOW_STEP_HANDLER"] == "mn_sdk.integrations.block_worker" for n in workers)
+    for node in workers:
+        worker = node["config"]
+        if worker["environment"]["MN_WORKFLOW_STEP_ID"] == "reconcile_evidence_history":
+            assert worker["runner_module"] == "MirrorNeuron.Runner.Wasmtime"
+            assert worker["wit_skills"] == ["temporal_graph_skill"]
+            assert set(worker["wasm_capabilities"]) == {"artifacts.read", "artifacts.import-block", "artifacts.commit-json", "skill.temporal-graph.ingest-scan"}
+        else:
+            assert worker["runner_module"] == "MirrorNeuron.Runner.HostLocal"
+            assert worker["environment"]["MN_WORKFLOW_STEP_HANDLER"] == "mn_sdk.integrations.block_worker"
+            assert worker["idempotent"] is True
+            assert worker["safe_to_retry"] is True
+            assert worker["resume_from_checkpoint"] is True
 
 
 def test_output_folder_is_the_only_investigation_setting_with_optional_chat_preferences():
@@ -608,7 +618,7 @@ def test_architecture_no_source_commands_or_runtime_domain_imports():
                 if isinstance(node, ast.ImportFrom): assert not (node.module or "").startswith("domain")
 
 
-def test_shared_sdk_agent_handlers_run_end_to_end_without_live_services(config, scans, tmp_path):
+def test_shared_sdk_agent_handlers_run_end_to_end_without_live_services(config, scans, tmp_path, monkeypatch):
     import os
     import subprocess
     config["text_memory"]["enabled"] = False
@@ -631,11 +641,41 @@ def test_shared_sdk_agent_handlers_run_end_to_end_without_live_services(config, 
         "MN_BLUEPRINT_BUNDLE_DIR": str(ROOT), "MN_BLUEPRINT_CONFIG_JSON": json.dumps(config),
         "MN_BLUEPRINT_MANIFEST_PATH": str(descriptor), "MN_SDK_COMPONENTS_JSON": '["blueprint-blocks","web-ui"]',
         "PYTHONPATH": os.pathsep.join(str(path) for path in sources)}
-    seed_capture({"run_dir": tmp_path / "run"}, scans)
+    from mn_sdk.dependencies.wit import compose_wit_agents
+    from mn_sdk.integrations.wit_skills import SkillInvocation
+    from mn_temporal_graph_skill.wit import ingest_scan
+    from wit_workflow_fixture import invoke_phase
+
+    job_id, run_id = environment["MN_JOB_ID"], environment["MN_RUN_ID"]
+    shared = tmp_path / "shared"
+    run_dir = shared / "submissions/fixture/outputs/runs" / run_id
+    job_root = tmp_path / "job-data"
+    (job_root / job_id).mkdir(parents=True)
+    monkeypatch.setenv("MN_SHARED_STORAGE_ROOT", str(shared))
+    monkeypatch.setenv("MN_JOB_DATA_ROOT", str(job_root))
+    environment.update(MN_JOB_DATA_DIR=str(job_root / job_id), MN_RUN_DIR=str(run_dir),
+                       MN_BUNDLE_ROOT=str(tmp_path / "bundle"))
+    seed_capture({"run_dir": run_dir}, scans)
+    payloads = {}
+    for target in compose_wit_agents(compiled, payloads, ROOT):
+        path = Path(environment["MN_BUNDLE_ROOT"]) / target
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(payloads[target])
+    scope = SkillInvocation(job_id, run_id, run_id, "temporal-graph", "ingest-scan", "fixture", True)
+
+    def service(operation, args):
+        assert operation == "skill.temporal-graph.ingest-scan"
+        return ingest_scan(scope, **json.loads(args[0]))
+
     workers = [node for node in compiled["agents"]["nodes"] if node.get("config", {}).get("environment", {}).get("MN_WORKFLOW_STEP_HANDLER")]
     assert len(workers) == 4
     previous = None
     for worker in workers:
+        if worker["config"]["runner_module"] == "MirrorNeuron.Runner.Wasmtime":
+            params = {"previous": previous}
+            previous = invoke_phase(worker["config"], params, environment, service=service)
+            assert previous == invoke_phase(worker["config"], params, environment, service=service)
+            continue
         message.write_text(json.dumps({"body": {"step_input": {"previous": previous} if previous is not None else {}}}))
         binding = worker["config"]["environment"]
         environment.update({k: v for k, v in binding.items() if k != "MN_BLUEPRINT_CONFIG_JSON"})
@@ -649,7 +689,7 @@ def test_shared_sdk_agent_handlers_run_end_to_end_without_live_services(config, 
         result = json.loads("\n".join(line for line in completed.stdout.splitlines() if not line.startswith("__MN_EVENT__")))
         assert result["status"] == "completed"
         previous = result["outputs"]["result"]
-    artifact = json.loads((tmp_path / "run/final_artifact.json").read_text())
+    artifact = json.loads((run_dir / "final_artifact.json").read_text())
     assert artifact["cases"][0]["distinct_execution_count"] == 2
 
 

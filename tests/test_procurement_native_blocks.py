@@ -8,6 +8,7 @@ from mn_blueprint_blocks.context import BlockContext
 from mn_blueprint_blocks.contracts import fingerprint
 from mn_sdk.blueprints import read_blueprint, resolve_config
 from mn_sdk_common.committed_artifacts import CommittedJsonStore, CommittedArtifactIntegrityError
+from procurement_review_support import procurement_chat
 
 ROOT = Path(__file__).resolve().parents[1] / 'procurement_manager'
 
@@ -28,7 +29,7 @@ class Narrative:
 
 
 @pytest.fixture
-def purchase(tmp_path, monkeypatch):
+def purchase(tmp_path, monkeypatch, procurement_chat):
     monkeypatch.syspath_prepend(str(ROOT / 'payloads'))
     monkeypatch.setenv('MN_JOB_OUTPUT_DIR', str(tmp_path / 'output'))
     config = resolve_config(read_blueprint(ROOT), {'execution': {'quick_test': False},
@@ -37,7 +38,7 @@ def purchase(tmp_path, monkeypatch):
     block = BlockContext(store=CommittedJsonStore(tmp_path / 'run'), invocation_id='purchase-test', revision='v5',
         config=config, run_id='run-1', job_id='job-1', resources={'llm': model})
     modules = {name: importlib.import_module('domain.' + name) for name in
-        ['intake', 'comparison', 'case_packet', 'reporting']}
+        ['intake', 'comparison', 'case_packet', 'case_review', 'reporting']}
     framed = modules['intake'].collect_context(block, {'request': {'input_folder': str(ROOT / 'examples/procurement_case')}})
     evidence = modules['intake'].retrieve_knowledge(block, {'previous': framed})
     case = modules['case_packet'].assess_procurement_case(block, {'previous': evidence})
@@ -45,8 +46,9 @@ def purchase(tmp_path, monkeypatch):
     cost = modules['comparison'].analyze_total_cost(block, {'result': market})
     risk = modules['comparison'].review_purchase_risks(block, {'result': cost})
     audited = modules['comparison'].audit_recommendation(block, {'previous': risk})
+    reviewed = modules['case_review'].review_procurement_case(block, {'case_assessment': case})
     assert model.calls == 4
-    return block, modules, model, {'previous': audited, 'case_assessment': case}
+    return block, modules, model, {'previous': audited, 'case_review': reviewed}
 
 
 def test_delivery_retry_preserves_five_call_budget(purchase, monkeypatch):
@@ -90,21 +92,22 @@ def test_checkpoint_cannot_replace_audited_economics(purchase, monkeypatch):
     assert model.calls == 5 and not block.store.path('final_artifact.json').exists()
 
 
-def test_changed_case_is_rejected_before_report_model_call(purchase):
+def test_report_requires_the_review_receipt_before_its_model_call(purchase):
     block, modules, model, joined = purchase
-    joined['case_assessment']['decision_digest'] = 'changed'
-    with pytest.raises(ValueError, match='differs'):
+    joined['case_review']['review_receipt']['path'] = 'workflow_state/procurement_case_packet.json'
+    with pytest.raises(ValueError, match='review receipt'):
         modules['reporting'].publish_report(block, joined)
     assert model.calls == 4 and not block.store.path('final_artifact.json').exists()
 
 
-def test_no_review_question_is_published_before_the_report_commits(purchase, monkeypatch):
+def test_publication_failure_does_not_reopen_case_reviews(purchase, monkeypatch, procurement_chat):
     block, modules, model, joined = purchase
     def interrupted(*args):
         raise OSError('report publication interrupted')
     monkeypatch.setattr(modules['reporting'], 'publish_documents', interrupted)
     with pytest.raises(OSError, match='publication interrupted'):
         modules['reporting'].publish_report(block, joined)
+    assert len(procurement_chat.records) == 4 and len(procurement_chat.applied) == 4
     assert not block.store.path('human.jsonl').exists()
 
 
@@ -139,6 +142,40 @@ def test_report_checkpoint_revalidates_cached_narrative(purchase, monkeypatch):
     with pytest.raises(ValueError, match='narrative'):
         publish.publish_report(block, joined)
     assert model.calls == 5
+
+
+def test_wasm_case_assessment_keeps_decimal_results_and_verifies_source_bytes(tmp_path, monkeypatch):
+    from mn_sdk.blueprints import compile_blueprint, read_blueprint
+    from mn_sdk.dependencies.wit import compose_wit_agents
+    from mn_sdk_common.committed_artifacts import CommittedJsonStore
+    from wit_workflow_fixture import invoke_phase
+
+    monkeypatch.syspath_prepend(str(ROOT / "payloads"))
+    from domain.case_assessment import assess_documents
+    manifest = compile_blueprint(read_blueprint(ROOT)).manifest
+    payloads = {}
+    bundle = tmp_path / "bundle"
+    for target in compose_wit_agents(manifest, payloads, ROOT):
+        (bundle / target).parent.mkdir(parents=True, exist_ok=True)
+        (bundle / target).write_bytes(payloads[target])
+    worker = next(n["config"] for n in manifest["agents"]["nodes"]
+                  if n.get("config", {}).get("runner_module") == "MirrorNeuron.Runner.Wasmtime")
+    store = CommittedJsonStore(tmp_path / "run")
+    sample = (ROOT / "examples/procurement_case/procurement_case.json").read_bytes()
+    original = store.commit_bytes("admitted/procurement_case.json", sample).to_dict()
+    docs = [{"name": "procurement_case.json", "text": sample.decode(), "source_ref": original}]
+    state = store.commit("procurement/evidence.json", {"documents": docs}).to_dict()
+    previous = store.commit("blocks/purchase/result.json", {"state": state}, kind="block_result").to_dict()
+    env = {"MN_BUNDLE_ROOT": str(bundle), "MN_RUN_DIR": str(store.run_dir), "MN_RUN_ID": "purchase"}
+    ref = invoke_phase(worker, {"previous": previous}, env)
+    assert invoke_phase(worker, {"previous": previous}, env) == ref
+    assessment = store.read(ref)
+    expected = assess_documents(docs)
+    assert store.read(assessment["case_packet"]) == expected
+    assert assessment["decision_digest"] == expected["decision_digest"]
+    store.path(original["path"]).write_bytes(b"changed")
+    with pytest.raises(RuntimeError):
+        invoke_phase(worker, {"previous": previous}, env)
 
 
 def test_compiled_input_boundary_retains_contract_fields_and_excludes_unknown_data(tmp_path, monkeypatch):

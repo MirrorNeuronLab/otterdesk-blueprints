@@ -134,12 +134,16 @@ def assert_worker_registry(blueprint, tmp_path, monkeypatch):
         module._control = SimpleNamespace(status=lambda: {'connected': True, 'navigation_status': 'idle', 'pose': None})
         server = module.mcp
         read_tool = 'get_robot_status'
-    declaration = blueprint_definition(read_blueprint(ROOT / blueprint))['response_service']['agent']
-    expected = {name: tool for group in declaration['tools'].values() for name, tool in group.items()}
+    declaration = blueprint_definition(read_blueprint(ROOT / blueprint))['mcp']
+    expected = declaration['tools']
+    internal = {tool['completion']['tool'] for tool in expected.values() if 'completion' in tool}
+    if activity := declaration.get('activity'):
+        internal.add(activity['tool'])
     tools = asyncio.run(server.list_tools())
-    assert {tool.name for tool in tools} == expected.keys()
+    assert {tool.name for tool in tools} == expected.keys() | internal
     for tool in tools:
-        assert matches_worker_schema(expected[tool.name], tool.input_schema), tool.name
+        if tool.name in expected:
+            assert matches_worker_schema(expected[tool.name], tool.input_schema), tool.name
         assert tool.output_schema
     result = asyncio.run(server.call_tool(read_tool, {}))
     assert result.is_error is not True

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/workflow.schema.json",
+  "execution": {
+    "max_parallel_steps": 1,
+    "strategy": "serial"
+  },
+  "mode": "static_dag",
+  "steps": [
+    {
+      "control": {
+        "retry": {
+          "max_attempts": 1
+        },
+        "timeout_seconds": 900
+      },
+      "goal": "Load the queued host-local request and use its saved writing-style adapter.",
+      "id": "generate_writing",
+      "kind": "stage",
+      "label": "Generate private writing",
+      "needs": []
+    }
+  ],
+  "workflow_id": "personal_writing_style_imitation_v1"
+}

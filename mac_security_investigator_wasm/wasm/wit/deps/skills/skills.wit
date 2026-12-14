@@ -1,0 +1,24 @@
+package mirror-neuron:skills@1.0.0;
+
+interface macos-logs {
+    /// Observe the process scope granted by the local Mac.
+    observe: func(arguments-json: string) -> result<string, string>;
+    /// Read the bounded time window within that process scope.
+    read: func(arguments-json: string) -> result<string, string>;
+}
+
+interface temporal-graph {
+    /// Compare evidence time windows.
+    compare-time: func(arguments-json: string) -> result<string, string>;
+    /// Reconcile observations by occurrence identity.
+    distinct-occurrences: func(arguments-json: string) -> result<string, string>;
+    /// Commit a scan in the bound history database.
+    ingest-scan: func(arguments-json: string) -> result<string, string>;
+    /// Read assertions within the bound history.
+    assertions: func(arguments-json: string) -> result<string, string>;
+}
+
+interface web-report {
+  record rendered { markdown: string, html: string }
+  render: func(document: string) -> result<rendered, string>;
+}

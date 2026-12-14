@@ -8,13 +8,18 @@
   "compatibility_verifier",
   "reliability_verifier",
   "litigation_analyst",
+  "vc_assistant_wasm",
   "vc_assistant",
+  "vc_assistant_no_docker",
   "procurement_manager",
+  "procurement_manager_wasm",
   "mac_security_investigator",
+  "mac_security_investigator_wasm",
   "ct_reader",
   "web_lab_operator",
   "ocr_worker",
   "transcription_worker",
   "deepstream_hotel_tracker",
-  "lidar_scene_builder"
+  "lidar_scene_builder",
+  "general_computer_use"
 ]

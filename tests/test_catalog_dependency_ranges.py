@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import tomllib
 from copy import deepcopy
 from functools import lru_cache
@@ -81,6 +82,35 @@ def test_blueprint_dependencies_accept_owning_sources_and_required_contracts(roo
     compiled = compile_blueprint(package).manifest
     for group in ("skill_dependencies", "agent_dependencies", "packages"):
         for dependency in compiled.get(group, []):
+            if dependency.get("type") == "microservice":
+                from mn_sdk_shared.dependencies.wit import microservice_pin
+                from mn_sdk.blueprint.models import skill_service_model
+                assert skill_service_model(compiled["runtime"], dependency["name"])["model_spec"]["source"] == "docker"
+                dependency = microservice_pin(dependency)
+                if dependency is None:
+                    continue
+            if dependency.get("type") == "wit":
+                assert group == "skill_dependencies"
+                if dependency["source"] == "payload":
+                    component = root / "payloads" / dependency["path"]
+                    assert component.read_bytes().startswith(b"\0asm\x0d\0\x01\0")
+                    assert hashlib.sha256(component.read_bytes()).hexdigest() == dependency["sha256"]
+                    continue
+                skill_root = WORKSPACE / "mn-skills" / dependency["name"]
+                build = skill_root / "wasm"
+                if (build / "guest.toml").is_file():
+                    guest = tomllib.loads((build / "guest.toml").read_text())
+                    module = skill_root / "src" / guest["module"].replace(".", "/")
+                    assert module.with_suffix(".py").is_file() or (module / "__init__.py").is_file()
+                    assert guest["exports"]
+                    contract = (build / "skill.wit").read_text()
+                    assert f'package mirror-neuron:skills@{dependency["version"]};' in contract
+                    interface = dependency["name"].removesuffix("_skill").replace("_", "-")
+                    assert f"export {interface};" in contract
+                else:
+                    component = tomllib.loads((build / "Cargo.toml").read_text())["package"]
+                    assert (component["name"], component["version"]) == (dependency["name"], dependency["version"])
+                continue
             if dependency.get("type") in {"npm", "agent_skill"}:
                 from mn_sdk.dependencies.skills import third_party_record
                 assert group == "skill_dependencies"
@@ -118,7 +148,13 @@ def test_blueprint_dependencies_accept_owning_sources_and_required_contracts(roo
                     "rejects owning source version",
                     versions[name],
                 )
-                assert not version_satisfies("1.3.46", requirement), (root, dependency)
+                if name == "mn-worker-wasmtime-agent":
+                    # The Wasmtime agent publishes the v1 worker template independently.
+                    assert group == "agent_dependencies"
+                    assert not version_satisfies("0.9.9", requirement), (root, dependency)
+                    assert not version_satisfies("2.0.0", requirement), (root, dependency)
+                else:
+                    assert not version_satisfies("1.3.46", requirement), (root, dependency)
                 if "mn.mcp" in package.manifest.get("extensions", {}) and (
                     name
                     in {

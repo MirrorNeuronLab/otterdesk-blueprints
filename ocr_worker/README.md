@@ -1,5 +1,7 @@
 # OCR worker
 
+The `nvidia_ocr_skill` dependency uses a separate GPU microservice. `dependencies.json` pins the WIT adapter and selects the lightweight Python client for this Docker worker. The `ocr` entry in `execution.json` pins the serving image and owns readiness, GPU and cache settings.
+
 While a batch runs, OtterDesk shows pages processed and average pages per second
 in Chat's run monitor and workflow detail. Each completed document updates the
 measurement; a document still in inference has no estimated page count. The

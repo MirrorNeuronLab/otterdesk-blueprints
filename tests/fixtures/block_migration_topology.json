@@ -426,10 +426,17 @@
         ]
       },
       {
-        "id": "publish_purchase_decision_packet",
+        "id": "review_procurement_case",
         "needs": [
           "audit_purchase_recommendation",
           "assess_procurement_case"
+        ]
+      },
+      {
+        "id": "publish_purchase_decision_packet",
+        "needs": [
+          "audit_purchase_recommendation",
+          "review_procurement_case"
         ]
       }
     ],

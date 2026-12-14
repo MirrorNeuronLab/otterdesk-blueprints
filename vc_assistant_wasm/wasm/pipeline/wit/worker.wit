@@ -1,0 +1,41 @@
+package otterdesk:vc-pipeline@1.0.0;
+
+world reviewed-worker {
+    import mirror-neuron:run/artifacts@1.0.0;
+    import mirror-neuron:run/model@1.0.0;
+    import mirror-neuron:sdk/step-result@1.0.0;
+    import mirror-neuron:sdk/workflow-context@1.0.0;
+    import mirror-neuron:skills/actor-review@1.0.0;
+}
+
+world documents-worker {
+    include reviewed-worker;
+    import mirror-neuron:blueprints/company-packets@1.0.0;
+    import mirror-neuron:skills/docs-to-markdown@1.0.0;
+    import mirror-neuron:skills/evidence-engine@1.0.0;
+}
+
+world research-worker {
+    include reviewed-worker;
+    import mirror-neuron:motifs/entity-queue@1.0.0;
+    import mirror-neuron:skills/public-research-orchestrator@1.0.0;
+    import mirror-neuron:skills/web-browser@1.0.0;
+}
+
+world reconciliation-worker {
+    include reviewed-worker;
+    import mirror-neuron:skills/evidence-engine@1.0.0;
+    import mirror-neuron:skills/scoring-framework@1.0.0;
+}
+
+world scoring-worker {
+    include reviewed-worker;
+    import mirror-neuron:skills/scoring-framework@1.0.0;
+}
+
+world reports-worker {
+    include reviewed-worker;
+    import mirror-neuron:skills/docs-to-markdown@1.0.0;
+    import mirror-neuron:skills/client-report@1.0.0;
+    import mirror-neuron:skills/web-report@1.0.0;
+}

@@ -19,7 +19,7 @@
 	url = https://github.com/MirrorNeuronLab/mn-blueprint-drug_discovery_research_assistant.git
 	branch = main
 [submodule "general_assistant"]
-	path = general_assistant
+	path = general_computer_use
 	url = https://github.com/MirrorNeuronLab/mn-blueprint-general_assistant.git
 	branch = main
 [submodule "gtm_executor"]

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/manifest.schema.json",
+  "config": "config/default.json",
+  "contracts": "contracts.json",
+  "dependencies": "dependencies.json",
+  "description": "Fit a private LoRA adapter locally and use it on the NVIDIA host to draft or revise writing.",
+  "execution": "execution.json",
+  "extensions": {
+    "mn.blocks": {
+      "file": "extensions/blocks.json",
+      "required": true
+    },
+    "mn.context": {
+      "file": "extensions/context.json",
+      "required": true
+    },
+    "mn.mcp": {
+      "file": "extensions/mcp.json",
+      "required": true
+    },
+    "mn.product": {
+      "file": "extensions/product.json",
+      "required": false
+    },
+    "mn.rag": {
+      "file": "extensions/rag.json",
+      "required": true
+    },
+    "mn.response": {
+      "file": "extensions/response.json",
+      "required": true
+    }
+  },
+  "id": "personal_writing_style_imitation",
+  "license": "LICENSE.md",
+  "name": "Personal Writing-Style Imitation",
+  "payload_api": "mn.blueprint.v1",
+  "tagline": "Fine-tune and privately use your writing style",
+  "terms": "TERM.md",
+  "version": "0.1.0",
+  "workflow": "workflow.json"
+}

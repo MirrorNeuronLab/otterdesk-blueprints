@@ -16,6 +16,7 @@ from blueprint_modernization_support import blueprint_path
 from mn_sdk.blueprint_support import load_runtime_config
 from mn_sdk.blueprints import (
     blueprint_definition,
+    compile_blueprint,
     read_blueprint,
     read_catalog,
     resolve_config,
@@ -25,7 +26,7 @@ from vc_assistant.domain_test_support import load_domain_test_surface
 from workspace_paths import companion_workspace
 
 ROOT = Path(__file__).resolve().parents[1]
-pytestmark = pytest.mark.usefixtures("workflow_budget_owner")
+pytestmark = pytest.mark.usefixtures("workflow_budget_owner", "vc_entity_queue")
 WORKSPACE = companion_workspace(ROOT)
 for skill_name in (
     "evidence_engine_skill",
@@ -212,7 +213,16 @@ def _write_startup_packets(path: Path) -> None:
     )
 
 
-def test_manifest_runtime_nodes_carry_default_config_for_batch_sandbox():
+def test_manifest_runtime_nodes_carry_default_config_for_batch_sandbox(tmp_path, monkeypatch):
+    # The logical default is operator-selected. Give this worker a deterministic
+    # model profile whose structured output settings must reach the container.
+    catalog = tmp_path / "catalog.json"
+    catalog.write_text(json.dumps({
+        "version": 1, "defaults": {"llm": {"model": "fixture-model"}},
+        "models": [{"id": "fixture-model", "model": "fixture-model", "provider": "docker_model_runner",
+                    "backend": "llama.cpp", "structured_output_options": {"chat_template_kwargs": {"enable_thinking": False}}}],
+    }))
+    monkeypatch.setenv("MN_MODEL_CATALOG_PATH", str(catalog))
     manifest = _expand_source_manifest(
         blueprint_definition(
             read_blueprint(
@@ -331,7 +341,7 @@ def test_manifest_runtime_nodes_carry_default_config_for_batch_sandbox():
         "driver": "docker_worker",
         "install_scope": "shared_job_container",
         "docker_worker_image": "docker_worker",
-        "image": "mirror-neuron/vc-assistant:local",
+        "image": "localhost/mirror-neuron/vc-assistant:local",
         "network": "mirror-neuron-runtime",
         "node_scope": "vc_python_executor_nodes",
     }
@@ -341,7 +351,7 @@ def test_manifest_runtime_nodes_carry_default_config_for_batch_sandbox():
         "driver": "docker_worker",
         "install_scope": "shared_job_container",
         "docker_worker_image": "docker_worker",
-        "image": "mirror-neuron/vc-assistant:local",
+        "image": "localhost/mirror-neuron/vc-assistant:local",
         "network": "mirror-neuron-runtime",
         "node_scope": "vc_python_executor_nodes",
     }
@@ -471,7 +481,7 @@ def test_manifest_runtime_nodes_carry_default_config_for_batch_sandbox():
     assert "requirements.txt" in dockerfile
     assert "local-requirements.txt" in dockerfile
     assert "mirrorneuron: skill-dependencies" in dockerfile
-    assert "mn_context_engine_sdk" in dockerfile
+    assert "mn_sdk.membrane" in dockerfile
     assert "duckdb" in dockerfile
     assert "playwright" not in dockerfile.lower()
     assert "chromium" not in dockerfile.lower()
@@ -489,7 +499,7 @@ def test_manifest_runtime_nodes_carry_default_config_for_batch_sandbox():
         assert "script" not in node["config"]
         assert node["config"]["docker_worker_image"] == "docker_worker"
         assert "force_build" not in node["config"]
-        assert node["config"]["image"] == "mirror-neuron/vc-assistant:local"
+        assert node["config"]["image"] == "localhost/mirror-neuron/vc-assistant:local"
         assert node["config"]["network"] == "mirror-neuron-runtime"
         assert node["config"]["upload_paths"] == upload_paths
         assert "build_context_upload_paths" not in node["config"]
@@ -558,7 +568,7 @@ def test_manifest_runtime_nodes_carry_default_config_for_batch_sandbox():
     for template in manifest["metadata"]["agent_templates"]["nodes"]:
         assert template["with"]["docker_worker_image"] == "docker_worker"
         assert "force_build" not in template["with"]
-        assert template["with"]["image"] == "mirror-neuron/vc-assistant:local"
+        assert template["with"]["image"] == "localhost/mirror-neuron/vc-assistant:local"
         assert template["with"]["network"] == "mirror-neuron-runtime"
         assert template["with"]["upload_paths"] == upload_paths
         template_config = json.loads(
@@ -1446,7 +1456,7 @@ def test_vc_assistant_runtime_graph_is_manifest_declared_dag_with_terminal_sink(
     assert "type" not in manifest
     assert config["execution_model"] == {
         "type": "manifest_dag",
-        "runtime_note": "Logical step dependencies are declared in manifest.json; step I/O and agent collaboration are declared in payloads/steps.",
+        "runtime_note": "workflow.json declares step dependencies. Shared motifs and payloads/steps declare step inputs, outputs, and agent collaboration.",
     }
     assert config["agent_handoffs"] == {}
     assert {
@@ -1500,17 +1510,17 @@ def test_vc_manifest_agent_dependencies_are_imported_and_runtime_boundaries_are_
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported_modules.add(node.module.split(".", 1)[0])
 
-    declared_modules = {
-        dependency["name"].replace("-", "_")
-        for dependency in source["agent_dependencies"]
-    }
-    assert declared_modules <= imported_modules
-    for module_name in declared_modules:
-        assert importlib.import_module(module_name)
+    # Queue, tool-loop and review behaviour come from the SDK and mn-motifs.
+    assert not source.get("agent_dependencies")
+    assert not any(name.startswith("mn_prototype_") for name in imported_modules)
+    assert [item["uses"] for item in json.loads((BLUEPRINT_DIR / "dependencies.json").read_text())["motifs"]] == [
+        "mn-motifs.entity_queue@1"
+    ]
 
     worker_stereotypes = {
         group["with"]["stereotype"]: tuple(group["steps"])
         for group in source["workers"]["groups"]
+        if "stereotype" in group["with"]
     }
     assert worker_stereotypes == {
         "public_browser_worker": ("collect_public_research",),
@@ -1536,11 +1546,18 @@ def test_vc_agents_are_llm_backed_and_selected_for_actor_reviews():
     assert actor_ids == runner.AGENT_IDS
 
 
-def test_vc_step_modules_assign_explicit_reusable_agents():
+@pytest.mark.parametrize(
+    ("variant", "runner_module"),
+    [
+        ("vc_assistant", "MirrorNeuron.Runner.DockerWorker"),
+        ("vc_assistant_no_docker", "MirrorNeuron.Runner.HostLocal"),
+    ],
+)
+def test_vc_compiled_steps_assign_explicit_reusable_agents(variant, runner_module):
     runner = _load_runner()
-    source = blueprint_definition(
-        read_blueprint(BLUEPRINT_DIR / "manifest.json")
-    )
+    root = ROOT / variant
+    source = json.loads((root / "workflow.json").read_text())
+    manifest = compile_blueprint(root).manifest
 
     def agent_ids(flow):
         if flow["type"] == "agent":
@@ -1550,9 +1567,9 @@ def test_vc_step_modules_assign_explicit_reusable_agents():
         ]
 
     assignments = {}
-    for step in source["workflow"]["steps"]:
-        module = importlib.import_module(step["run"]["definition"])
-        assignments[step["id"]] = tuple(agent_ids(module.STEP.to_dict()["flow"]))
+    for step in manifest["workflow"]["steps"]:
+        flow = step["implementation"]["step_graph"]["flow"]
+        assignments[step["id"]] = tuple(agent_ids(flow))
 
     assert all(agent_ids for agent_ids in assignments.values())
     assert {
@@ -1564,10 +1581,17 @@ def test_vc_step_modules_assign_explicit_reusable_agents():
         "document_evidence_extractor",
         "claim_normalizer",
     )
-    assert all(
-        step["run"]["definition"].startswith("steps.")
-        for step in source["workflow"]["steps"]
-    )
+    assert {motif["uses"] for motif in source["motifs"]} == {
+        "mn-motifs.plan_fan_out_join@1",
+        "mn-motifs.work_publish@1",
+    }
+    assert {
+        node["config"]["runner_module"]
+        for node in manifest["agents"]["nodes"]
+        if node.get("agent_type") == "executor"
+    } == {runner_module}
+    if variant == "vc_assistant_no_docker":
+        assert manifest["runtime"]["placement"]["must_run_local"] is True
 
 
 def test_vc_knowledge_excludes_stale_non_domain_terms():
@@ -2227,7 +2251,7 @@ def test_complete_preprocessed_input_is_indexed_beyond_preview(tmp_path, text_me
     records = runner.scan_documents(tmp_path, {'text_memory': {'enabled': True}})
     source = next(iter(records.values()))[0]
     assert 'END_OF_COMPLETE_INPUT' not in source['text_preview']
-    from mn_context_engine_sdk.intelligent_system import corpus_job_id
+    from mn_sdk.membrane.intelligent_system import corpus_job_id
     source_job = corpus_job_id('test-memory-job', 'sources')
     bodies = text_memory_transport.scopes[(source_job, None)]
     assert any(body.endswith('END_OF_COMPLETE_INPUT') for body in bodies.values())
@@ -2281,8 +2305,9 @@ def test_actor_metadata_compaction_preserves_memory_and_retrieved_rag_bodies():
     assert 'padding' not in final
 
 
+@pytest.mark.parametrize("driver", ["docker_worker", "host_local"])
 def test_vc_early_heuristic_filtering_writes_score_only_company_reports(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, driver
 ):
     runner = _load_runner()
     docs = tmp_path / "startup-docs"
@@ -2412,6 +2437,7 @@ def test_vc_early_heuristic_filtering_writes_score_only_company_reports(
         },
         config={
             "llm": {"mode": "live", "require_live": False},
+            "skill_runtime": {"driver": driver},
             "backpressure": {
                 "llm": {"max_concurrent_calls": 1, "min_interval_seconds": 0}
             },

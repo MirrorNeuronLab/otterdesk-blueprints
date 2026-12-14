@@ -55,7 +55,8 @@ def test_compiled_contract_and_docker_handlers(modules):
         assert name not in {s['id'] for s in source['workflow']['steps']}
         assert callable(importlib.import_module(record['handler']).run)
     groups = json.loads((BLUEPRINT/'execution.json').read_text())['workers']['groups']
-    assert groups[0]['uses'] == 'mn-agents.worker.python_docker@1'
+    assert set(groups[0]['python_placements']) == {'docker_worker', 'host_local'}
+    assert worker['config']['runner_module'] == 'MirrorNeuron.Runner.DockerWorker'
     review = next(g for g in groups if 'review_architecture_packet' in g['steps'])
     assert review['with']['runner'] == 'openshell'
     assert review['with']['artifact_handoff']['version'] == 'mn.artifact_handoff/v1'

@@ -19,6 +19,11 @@ The generated blueprint runs with the normal Python 3.12 MirrorNeuron runtime.
 
 ## Define the package
 
+For a Rust Wasm co-worker, put the Rust sources in `payloads/domain/` and ship the built commands in `payloads/wasm/`. In `dependencies.json`, declare mn-skills components under `skills` with `source: "skill"`. Declare reusable mn-sdk components under `packages` with `source: "payload"` and their bundled `wasm/packages/*.wasm` path. Give each SDK package its crate-derived name, such as `mn_sdk_workflow_blocks`. Both groups use `type: "wit"`, an exact version and SHA-256. Each worker lists the names it imports in `wit_skills` for linking at submission.
+
+Prefer a WIT component for a portable skill. Use pip for native or container workers that import the Python API. For a skill that requires a separate serving container, declare `type: "microservice"`, `source: "docker"`, its skill folder name, the WIT adapter version and SHA-256, and the `service` key of the digest-pinned Docker recipe in `execution.runtime.models`. A service used only through the native model API can omit both WIT adapter fields. Add `client_version` when a Python worker imports the lightweight client. Wasmtime workers select the skill in `wit_skills` and grant the specific operation in `wasm_capabilities`. The OCR and transcription workers include complete examples.
+
+
 1. Write the product contract in the package’s `SPEC.md`. Name the input, the evidence the supervisor will see, any decisions that require approval, and what counts as completion or readiness.
 2. Create a v1 `manifest.json` with a unique ID, name, version, and the role files `workflow.json`, `execution.json`, `contracts.json`, `dependencies.json` and `config/default.json`. Set `"payload_api": "mn.blueprint.v1"`. Add the required product, setup, conversation and other extension files for the chosen experience. Record only operator-tunable defaults in config.
 3. Declare required inputs, types, linked config fields, output paths and optional artifacts in the contracts. Use `@/examples/sample_inputs` for a bundled sample and include that sample. Declare skills, agents and SDK components in dependencies. A stock block needs the `mn-blueprint-blocks` distribution. Use matching SDK builds with the v1 payload API on the controller and execution nodes. The catalog requires `mirrorneuron-python-sdk>=1.4.1.dev46,<2` for released packages.
@@ -77,6 +82,7 @@ MiB. For example, the CCTV co-worker uses
 `"model_requirement": {"model": "nvidia/Cosmos3-Edge", "gpu_memory_mb": 49152}`.
 This deployment requires 48 GiB of GPU memory. Keep accelerator vendor and driver
 constraints in `execution.json`. A CPU-only co-worker can omit the model declaration.
+
 
 ## Implement domain hooks
 

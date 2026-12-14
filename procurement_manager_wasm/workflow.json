@@ -1,0 +1,355 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/workflow.schema.json",
+  "workflow_id": "procurement_manager_wasm_v1",
+  "execution": {
+    "strategy": "parallel"
+  },
+  "policy": {
+    "failure": {
+      "default": "fail_closed"
+    },
+    "human": {
+      "allowed_decisions": [
+        "approve",
+        "revise",
+        "reject"
+      ],
+      "blocked_actions": [
+        "buy_or_book",
+        "pay_or_transfer_funds",
+        "submit_application_or_offer",
+        "contact_seller_provider_or_broker",
+        "issue_purchase_order",
+        "accept_supplier_quote",
+        "sign_supplier_agreement"
+      ],
+      "decision_event": "human_decision_applied",
+      "default_action": "reject",
+      "enabled": true,
+      "events": [
+        "human_notice",
+        "human_input_requested",
+        "human_input_received",
+        "human_input_timeout",
+        "human_decision_applied"
+      ],
+      "mode": "approval_required",
+      "reason": "The final case packet records required in-app reviews. Supplier commitments are handled outside the workflow.",
+      "request_event": "human_input_requested",
+      "response_event": "human_input_received",
+      "timeout_event": "human_input_timeout",
+      "timeout_seconds": 3600
+    }
+  },
+  "state": {
+    "input_folder": {
+      "from": "$inputs.input_folder"
+    },
+    "output_folder": {
+      "from": "$inputs.output_folder"
+    },
+    "workflow": {},
+    "final_report": {}
+  },
+  "steps": [
+    {
+      "control": {
+        "timeout_seconds": 900
+      },
+      "goal": "Normalize the decision, constraints, landed-cost budget, analysis horizon, company economic assumptions, and evidence gaps.",
+      "id": "frame_purchase_request",
+      "kind": "source",
+      "label": "Frame Purchase Request",
+      "needs": [],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "purchase_framer",
+          "fields": {
+            "analysis": {
+              "$ref": "run_input",
+              "path": [
+                "analysis"
+              ]
+            },
+            "budget": {
+              "$ref": "run_input",
+              "path": [
+                "budget"
+              ]
+            },
+            "constraints": {
+              "$ref": "run_input",
+              "path": [
+                "constraints"
+              ]
+            },
+            "input_folder": {
+              "$ref": "run_input",
+              "path": [
+                "input_folder"
+              ]
+            },
+            "item_description": {
+              "$ref": "run_input",
+              "path": [
+                "item_description"
+              ]
+            },
+            "location": {
+              "$ref": "run_input",
+              "path": [
+                "location"
+              ]
+            },
+            "output_folder": {
+              "$ref": "run_input",
+              "path": [
+                "output_folder"
+              ]
+            },
+            "priorities": {
+              "$ref": "run_input",
+              "path": [
+                "priorities"
+              ]
+            },
+            "purchase_type": {
+              "$ref": "run_input",
+              "path": [
+                "purchase_type"
+              ]
+            },
+            "route": {
+              "$ref": "run_input",
+              "path": [
+                "route"
+              ]
+            },
+            "travel_dates": {
+              "$ref": "run_input",
+              "path": [
+                "travel_dates"
+              ]
+            },
+            "currency": {
+              "$ref": "run_input",
+              "path": [
+                "currency"
+              ]
+            },
+            "supervisor_instructions": {
+              "$ref": "run_input",
+              "path": [
+                "supervisor_instructions"
+              ]
+            }
+          },
+          "output_field": "result"
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 900
+      },
+      "goal": "Extract approved local evidence, preserve source provenance, and retrieve category-specific diligence and lifecycle-cost guidance.",
+      "id": "build_purchase_evidence",
+      "kind": "stage",
+      "label": "Build Purchase Evidence",
+      "needs": [
+        "frame_purchase_request"
+      ],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "evidence_builder",
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "frame_purchase_request",
+              "path": [
+                "result"
+              ]
+            }
+          },
+          "output_field": "result"
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 900
+      },
+      "goal": "Evaluate a selected structured procurement case with evidence-linked mandatory fit, decimal cost, policy, and quote-outcome checks.",
+      "id": "assess_procurement_case",
+      "kind": "stage",
+      "label": "Assess Procurement Case",
+      "needs": [
+        "build_purchase_evidence"
+      ],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "case_assessor",
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "build_purchase_evidence",
+              "path": [
+                "result"
+              ]
+            }
+          },
+          "output_field": "result"
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 1800
+      },
+      "goal": "Refresh source-backed supplier evidence, compare eligible options, model landed cost and discounted/risk-adjusted lifecycle economics, evaluate scenarios and acquisition methods, and test technical and commercial constraints.",
+      "id": "compare_purchase_options",
+      "kind": "stage",
+      "label": "Compare Supplier Options",
+      "needs": [
+        "build_purchase_evidence"
+      ],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "option_comparer",
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "build_purchase_evidence",
+              "path": [
+                "result"
+              ]
+            }
+          },
+          "output_field": "result"
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 900
+      },
+      "goal": "Audit the proposed recommendation against landed budget, lifecycle economics, sensitivity, hard constraints, source freshness, unresolved transaction terms, and human-approval boundaries.",
+      "id": "audit_purchase_recommendation",
+      "kind": "stage",
+      "label": "Audit Procurement Recommendation",
+      "needs": [
+        "compare_purchase_options"
+      ],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "recommendation_auditor",
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "compare_purchase_options",
+              "path": [
+                "result"
+              ]
+            }
+          },
+          "output_field": "result"
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 3900
+      },
+      "goal": "Collect required in-app reviews of the exact case packet before publishing the final decision.",
+      "id": "review_procurement_case",
+      "kind": "stage",
+      "label": "Review procurement case",
+      "needs": [
+        "audit_purchase_recommendation",
+        "assess_procurement_case"
+      ],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "case_reviewer",
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "audit_purchase_recommendation",
+              "path": [
+                "result"
+              ]
+            },
+            "case_assessment": {
+              "$ref": "upstream",
+              "step_id": "assess_procurement_case",
+              "path": [
+                "result"
+              ]
+            }
+          },
+          "output_field": "result"
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 900
+      },
+      "goal": "Write the procurement decision packet with supplier comparison, lifecycle costs, risks, review outcomes, sources, and verification tasks.",
+      "id": "publish_purchase_decision_packet",
+      "kind": "sink",
+      "label": "Publish Purchase Decision Packet",
+      "needs": [
+        "audit_purchase_recommendation",
+        "review_procurement_case"
+      ],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "packet_publisher",
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "audit_purchase_recommendation",
+              "path": [
+                "result"
+              ]
+            },
+            "case_review": {
+              "$ref": "upstream",
+              "step_id": "review_procurement_case",
+              "path": [
+                "result"
+              ]
+            }
+          },
+          "output_field": "result"
+        }
+      }
+    }
+  ],
+  "defaults": {
+    "step": {
+      "control": {
+        "failure_policy": "fail_workflow",
+        "required": true,
+        "retry": {
+          "backoff_multiplier": 2,
+          "backoff_seconds": 1,
+          "jitter": 0,
+          "max_attempts": 2
+        },
+        "uncertainty": {
+          "min_confidence": 0,
+          "on_low_confidence": "continue_with_warning"
+        }
+      }
+    }
+  }
+}

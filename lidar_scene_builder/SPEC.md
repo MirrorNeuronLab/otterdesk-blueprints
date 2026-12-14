@@ -35,3 +35,5 @@ not require a trained checkpoint.
 The package handles conversion of an already registered point cloud.
 SLIM mapping itself, sensor registration, surfaces inferred from gaps, and
 neural training from a calibrated NCore recording are outside this workflow.
+
+The `check_scan` step runs the shared PLY header parser in Wasmtime on the admitted file. `convert_scan` uses the NVIDIA container to export the verified point count and publish the scene.

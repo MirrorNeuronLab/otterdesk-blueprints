@@ -46,7 +46,9 @@ def test_catalog_admission_and_sample():
     assert compiled["policies"]["constraints"] == [
         {"attribute": "cpu.arch", "operator": "in", "value": ["x86_64", "amd64"]},
     ]
-    worker = next(node for node in compiled["agents"]["nodes"] if node["agent_type"] == "executor")
+    inspector, worker = [node for node in compiled["agents"]["nodes"] if node["agent_type"] == "executor"]
+    assert inspector["config"]["runner_module"] == "MirrorNeuron.Runner.Wasmtime"
+    assert inspector["config"]["wasm_capabilities"] == ["artifacts.commit-json"]
     assert worker["config"]["runner_module"] == "MirrorNeuron.Runner.DockerWorker"
     assert worker["config"]["gpus"] == "all"
     config = resolve_config(read_blueprint(PACKAGE)).data
@@ -160,10 +162,7 @@ def test_compiled_sample_publishes_scene_before_preview(domain, monkeypatch, tmp
 
     monkeypatch.setattr(domain, "run_nurec", execute)
     monkeypatch.delenv("MN_JOB_OUTPUT_DIR", raising=False)
-    # The offline fixture places staged payloads beside its runtime workdir.
-    spec = resolve_config(read_blueprint(PACKAGE)).data["local_inputs"]["files"][0]
-    config = {"local_inputs": {"files": [{**spec, "payload_path": "runtime/" + spec["payload_path"]}]}}
-    options = dict(config=config, runs_root=tmp_path, run_id="fixture", through_step="convert_scan")
+    options = dict(runs_root=tmp_path, run_id="fixture", through_step="convert_scan")
     result = run_sample(PACKAGE.name, **options)
     assert run_sample(PACKAGE.name, **options)["outputs"] == result["outputs"]
     assert calls == ["export", "project"]

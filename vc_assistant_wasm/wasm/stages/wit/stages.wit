@@ -1,0 +1,10 @@
+package otterdesk:vc-stages@1.0.0;
+
+world intake-worker {
+    import mirror-neuron:run/model@1.0.0;
+    import mirror-neuron:sdk/workflow-context@1.0.0;
+    import mirror-neuron:skills/actor-review@1.0.0;
+    import mirror-neuron:run/artifacts@1.0.0;
+    import mirror-neuron:sdk/source-files@1.0.0;
+    import mirror-neuron:sdk/step-result@1.0.0;
+}

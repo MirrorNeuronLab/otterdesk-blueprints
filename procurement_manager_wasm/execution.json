@@ -1,0 +1,377 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/execution.schema.json",
+  "type": "batch",
+  "mode": "compiled",
+  "job_name": "procurement-manager-wasm",
+  "policies": {
+    "recovery_mode": "local_restart"
+  },
+  "requirements": {
+    "cpu": {
+      "min_cores": 1
+    },
+    "disk": {
+      "min_gb": 1
+    },
+    "gpu": {
+      "min_count": 1,
+      "min_memory_mb": 49152,
+      "memory_operator": ">=",
+      "enforcement": "hard"
+    },
+    "memory": {
+      "min_gb": 2
+    }
+  },
+  "agents": {
+    "registry": {
+      "purchase_framer": {
+        "role": "Frame the purchase request",
+        "wit": "frame-request"
+      },
+      "evidence_builder": {
+        "role": "Retrieve purchase policy and evidence",
+        "wit": "build-evidence"
+      },
+      "case_assessor": {
+        "role": "Assess the purchase evidence",
+        "wit": "assess-case"
+      },
+      "option_comparer": {
+        "role": "Research, cost and risk-review the purchase options",
+        "wit": "compare-options"
+      },
+      "recommendation_auditor": {
+        "role": "Audit the purchase recommendation",
+        "wit": "audit-recommendation"
+      },
+      "case_reviewer": {
+        "role": "Collect in-app reviews of the case packet",
+        "wit": "review-case"
+      },
+      "packet_publisher": {
+        "role": "Publish the purchase decision packet",
+        "wit": "publish-packet"
+      }
+    }
+  },
+  "workers": {
+    "by_step": {
+      "frame_purchase_request": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/procurement-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.commit-json",
+            "model.generate-json",
+            "skill.source-files.capture-input",
+            "skill.docs-to-markdown.convert"
+          ],
+          "wit_skills": [
+            "docs_to_markdown_skill",
+            "mn_sdk_source_files",
+            "public_research_orchestrator_skill",
+            "web_browser_skill",
+            "web_report_skill"
+          ],
+          "timeout_seconds": 900,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          },
+          "wasm_config_fields": {
+            "llm": [
+              "llm"
+            ],
+            "llm_analysis": [
+              "llm_analysis"
+            ],
+            "execution": [
+              "execution"
+            ],
+            "knowledge_rag": [
+              "knowledge_rag"
+            ],
+            "inputs_payload": [
+              "inputs",
+              "payload"
+            ]
+          },
+          "wasm_inputs": "runtime/mn_local_inputs/procurement_manager_documents",
+          "wasm_optional_inputs": true,
+          "wasm_config": {
+            "payload_path": "runtime/mn_local_inputs/procurement_manager_documents"
+          }
+        }
+      },
+      "build_purchase_evidence": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/procurement-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.import-block",
+            "artifacts.read",
+            "artifacts.commit-json"
+          ],
+          "wit_skills": [
+            "docs_to_markdown_skill",
+            "mn_sdk_source_files",
+            "public_research_orchestrator_skill",
+            "web_browser_skill",
+            "web_report_skill"
+          ],
+          "timeout_seconds": 900,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          },
+          "wasm_config_fields": {
+            "llm": [
+              "llm"
+            ],
+            "llm_analysis": [
+              "llm_analysis"
+            ],
+            "execution": [
+              "execution"
+            ],
+            "knowledge_rag": [
+              "knowledge_rag"
+            ]
+          }
+        }
+      },
+      "assess_procurement_case": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/procurement-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.import-block",
+            "artifacts.read",
+            "artifacts.commit-json"
+          ],
+          "wit_skills": [
+            "docs_to_markdown_skill",
+            "mn_sdk_source_files",
+            "public_research_orchestrator_skill",
+            "web_browser_skill",
+            "web_report_skill"
+          ],
+          "timeout_seconds": 900,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          },
+          "wasm_config_fields": {
+            "llm": [
+              "llm"
+            ],
+            "llm_analysis": [
+              "llm_analysis"
+            ],
+            "execution": [
+              "execution"
+            ],
+            "knowledge_rag": [
+              "knowledge_rag"
+            ]
+          }
+        }
+      },
+      "compare_purchase_options": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/procurement-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.import-block",
+            "artifacts.read",
+            "artifacts.commit-json",
+            "model.generate-json",
+            "skill.web-browser.browse",
+            "skill.public-research-orchestrator.research",
+            "skill.public-research-orchestrator.normalize-sources"
+          ],
+          "wit_skills": [
+            "docs_to_markdown_skill",
+            "mn_sdk_source_files",
+            "public_research_orchestrator_skill",
+            "web_browser_skill",
+            "web_report_skill"
+          ],
+          "timeout_seconds": 1800,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          },
+          "wasm_config_fields": {
+            "llm": [
+              "llm"
+            ],
+            "llm_analysis": [
+              "llm_analysis"
+            ],
+            "execution": [
+              "execution"
+            ],
+            "knowledge_rag": [
+              "knowledge_rag"
+            ],
+            "internet_research": [
+              "internet_research"
+            ]
+          }
+        }
+      },
+      "audit_purchase_recommendation": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/procurement-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.import-block",
+            "artifacts.read",
+            "artifacts.commit-json",
+            "model.generate-json"
+          ],
+          "wit_skills": [
+            "docs_to_markdown_skill",
+            "mn_sdk_source_files",
+            "public_research_orchestrator_skill",
+            "web_browser_skill",
+            "web_report_skill"
+          ],
+          "timeout_seconds": 900,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          },
+          "wasm_config_fields": {
+            "llm": [
+              "llm"
+            ],
+            "llm_analysis": [
+              "llm_analysis"
+            ],
+            "execution": [
+              "execution"
+            ],
+            "knowledge_rag": [
+              "knowledge_rag"
+            ]
+          }
+        }
+      },
+      "review_procurement_case": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/procurement-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.import-block",
+            "artifacts.read",
+            "artifacts.commit-json",
+            "approvals.request",
+            "approvals.status"
+          ],
+          "wit_skills": [
+            "docs_to_markdown_skill",
+            "mn_sdk_source_files",
+            "public_research_orchestrator_skill",
+            "web_browser_skill",
+            "web_report_skill"
+          ],
+          "timeout_seconds": 3900,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          },
+          "wasm_config_fields": {
+            "llm": [
+              "llm"
+            ],
+            "llm_analysis": [
+              "llm_analysis"
+            ],
+            "execution": [
+              "execution"
+            ],
+            "knowledge_rag": [
+              "knowledge_rag"
+            ],
+            "human_control": [
+              "human_control"
+            ]
+          }
+        }
+      },
+      "publish_purchase_decision_packet": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/procurement-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.import-block",
+            "artifacts.read",
+            "artifacts.commit-json",
+            "artifacts.commit",
+            "artifacts.static-report",
+            "artifacts.publish",
+            "model.generate-json",
+            "skill.web-report.render"
+          ],
+          "wit_skills": [
+            "docs_to_markdown_skill",
+            "mn_sdk_source_files",
+            "public_research_orchestrator_skill",
+            "web_browser_skill",
+            "web_report_skill"
+          ],
+          "timeout_seconds": 900,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          },
+          "wasm_config_fields": {
+            "llm": [
+              "llm"
+            ],
+            "llm_analysis": [
+              "llm_analysis"
+            ],
+            "execution": [
+              "execution"
+            ],
+            "knowledge_rag": [
+              "knowledge_rag"
+            ],
+            "web_ui": [
+              "web_ui"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "defaults": {
+    "worker": {
+      "uses": "mn-motifs.worker_wasmtime@1",
+      "with": {
+        "stereotype": [
+          "component_worker"
+        ]
+      }
+    }
+  }
+}

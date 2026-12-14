@@ -1,0 +1,11 @@
+package otterdesk:mac-security@2.0.0;
+
+/// Every step of the Mac security investigator. Core links all imports and
+/// enforces each step's capability grants at call time.
+world mac-worker {
+    import mirror-neuron:run/artifacts@1.0.0;
+    import mirror-neuron:sdk/workflow-context@1.0.0;
+    import mirror-neuron:skills/macos-logs@1.0.0;
+    import mirror-neuron:skills/temporal-graph@1.0.0;
+    import mirror-neuron:skills/web-report@1.0.0;
+}

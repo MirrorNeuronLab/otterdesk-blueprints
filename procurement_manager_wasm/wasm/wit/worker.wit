@@ -1,0 +1,14 @@
+package otterdesk:procurement@1.0.0;
+
+/// Every step of the procurement manager. Core links all imports and enforces
+/// each step's capability grants at call time.
+world procurement-worker {
+    import mirror-neuron:run/artifacts@1.0.0;
+    import mirror-neuron:run/model@1.0.0;
+    import mirror-neuron:run/approvals@1.0.0;
+    import mirror-neuron:sdk/source-files@1.0.0;
+    import mirror-neuron:skills/docs-to-markdown@1.0.0;
+    import mirror-neuron:skills/web-browser@1.0.0;
+    import mirror-neuron:skills/public-research-orchestrator@1.0.0;
+    import mirror-neuron:skills/web-report@1.0.0;
+}

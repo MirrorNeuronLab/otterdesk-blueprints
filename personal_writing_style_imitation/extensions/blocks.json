@@ -1,0 +1,88 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/extensions/blocks.schema.json",
+  "steps": {
+    "generate_writing": {
+      "hooks": {
+        "operation": "domain.host_operation:generate_writing"
+      },
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "request_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "inputs": {
+        "profile": {
+          "$ref": "run_input",
+          "path": [
+            "profile"
+          ]
+        },
+        "request_id": {
+          "$ref": "run_input",
+          "path": [
+            "request_id"
+          ]
+        }
+      },
+      "limits": {
+        "max_calls": 1,
+        "timeout_seconds": 900
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "additionalProperties": false,
+            "properties": {
+              "adapter": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              "request_id": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              "words": {
+                "maximum": 500,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "request_id",
+              "adapter",
+              "words"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      },
+      "outputs": {
+        "result": {
+          "$ref": "flow_output",
+          "path": [
+            "result"
+          ]
+        }
+      },
+      "uses": "mn.blocks.domain_operation@1"
+    }
+  }
+}

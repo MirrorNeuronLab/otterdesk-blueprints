@@ -8,7 +8,7 @@ from mn_nvidia_transcribe_skill import (
 )
 from mn_sdk.blueprint.context import source_manifest
 from mn_sdk.blueprint.hooks import ProcessingProgress, fingerprint
-from mn_sdk.blueprint.models import model_request
+from mn_sdk.blueprint.models import model_request, skill_service_model
 from mn_sdk.blueprint.outputs import publish_artifact_bundle
 from mn_sdk_common.publication import ArtifactWrite
 
@@ -30,7 +30,7 @@ def run(block, inputs):
         (item, read_prepared_audio(block, item))
         for item in inputs["prepared_audio"]["recordings"]
     ]
-    declaration = source_manifest(__file__)["runtime"]["models"]["transcribe"]
+    declaration = skill_service_model(source_manifest(__file__)["runtime"], "nvidia_transcribe_skill")
     if sum(len(prepared["chunks"]) for _, prepared in prepared_inputs) >= block.max_calls:
         raise ValueError("Audio inventory exceeds the declared model call budget")
     writes, records = [], []

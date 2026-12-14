@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import pytest
 
 from blueprint_modernization_support import (
     ROOT,
@@ -14,6 +15,7 @@ from mn_sdk.blueprint_runtime import load_blueprint_config
 from mn_sdk.blueprint_support.local_inputs import stage_local_input_payloads
 from mn_sdk.blueprints import blueprint_definition, read_blueprint, resolve_config
 from mn_sdk.bundle_io import load_bundle_payloads
+from procurement_review_support import procurement_chat
 
 EXPECTED_STEPS = [
     "frame_purchase_request",
@@ -21,6 +23,7 @@ EXPECTED_STEPS = [
     "assess_procurement_case",
     "compare_purchase_options",
     "audit_purchase_recommendation",
+    "review_procurement_case",
     "publish_purchase_decision_packet",
 ]
 
@@ -73,13 +76,19 @@ def test_procurement_manager_manifest_compiles_logical_steps_and_specialist_grap
     assert "compare_purchase_options__market" in node_ids
     assert "compare_purchase_options__cost" in node_ids
     assert "compare_purchase_options__risk" in node_ids
-    assert "assess_procurement_case__block_assess_procurement_case_specialist" in node_ids
+    assessor = next(n["config"] for n in expanded["agents"]["nodes"] if n["node_id"] == "assess_procurement_case__case_assessor")
+    assert assessor["runner_module"] == "MirrorNeuron.Runner.Wasmtime"
+    assert assessor["wasm_config"]["operation"] == "assess-case"
     steps = {step["id"]: step for step in source["workflow"]["steps"]}
     assert steps["assess_procurement_case"]["needs"] == ["build_purchase_evidence"]
-    assert set(steps["publish_purchase_decision_packet"]["needs"]) == {
+    assert set(steps["review_procurement_case"]["needs"]) == {
         "audit_purchase_recommendation", "assess_procurement_case"
     }
+    assert set(steps["publish_purchase_decision_packet"]["needs"]) == {
+        "audit_purchase_recommendation", "review_procurement_case"
+    }
     assert "audit_purchase_recommendation__block_audit_purchase_recommendation_specialist" in node_ids
+    assert "review_procurement_case__block_review_procurement_case_specialist" in node_ids
     assert "audit_purchase_recommendation__end" in node_ids
     assert "publish_purchase_decision_packet__end" in node_ids
 
@@ -89,39 +98,54 @@ def test_procurement_manager_payload_is_modular_and_handlers_resolve():
     assert_registry_handlers_import("procurement_manager")
 
 
-def test_procurement_case_sample_joins_existing_report_without_live_research(tmp_path):
-    result = run_payload_script(
+@pytest.mark.parametrize("driver", ["docker_worker", "host_local"])
+@pytest.mark.parametrize(("answers", "status", "action", "reviews"), [
+    ([], "APPROVED", "consider", 4),
+    (["reject"], "REJECTED", "wait", 1),
+])
+def test_procurement_case_sample_waits_before_publishing_results(
+    tmp_path, monkeypatch, procurement_chat, answers, status, action, reviews, driver
+):
+    from block_workflow_fixture import run_sample
+
+    root = ROOT / "procurement_manager"
+    monkeypatch.syspath_prepend(str(root / "payloads"))
+    out = tmp_path / "output"
+    run_dir = tmp_path / "runs" / "procurement-sample"
+
+    def before_response(_record):
+        assert (run_dir / "workflow_state/procurement_case_packet.json").is_file()
+        assert not (run_dir / "workflow_state/procurement_case_review.json").exists()
+        assert not (run_dir / "final_artifact.json").exists()
+        assert not (out / "procurement_manager_report.md").exists()
+        assert sum(record["state"] == "pending" for record in procurement_chat.records.values()) == 1
+
+    procurement_chat.answers = list(answers)
+    procurement_chat.before_response = before_response
+    run = run_sample(
         "procurement_manager",
-        f"""
-import json
-from pathlib import Path
-from functools import partial
-from block_workflow_fixture import run_sample
-run_blueprint = partial(run_sample, 'procurement_manager')
-root = Path({str((ROOT / 'procurement_manager').resolve())!r})
-out = Path({str(tmp_path)!r}) / 'output'
-run = run_blueprint(
-    inputs={{'input_folder': str(root / 'examples' / 'procurement_case'), 'output_folder': str(out)}},
-    config={{'execution': {{'quick_test': True}}}},
-    runs_root=out / 'runs', run_id='procurement-sample',
-)
-packet = run['final_artifact']['procurement_case']
-report = (out / 'procurement_manager_report.md').read_text()
-human_events = [json.loads(line) for line in (out / 'runs' / 'procurement-sample' / 'human.jsonl').read_text().splitlines()]
-print(json.dumps({{'status': packet['status'], 'selected': packet['selected_supplier_id'], 'delta': packet['quote_outcomes'][2]['outcome'], 'mode': packet['mode'], 'report_has_simulation': 'Simulation values are fictional.' in report, 'public_sources': len(run['final_artifact']['evidence'].get('public_sources') or []), 'approval_packet': (out / 'approval-packet.json').exists(), 'review_question': '## Your next decision' in (out / 'approval-packet.md').read_text(), 'review_requests': len([event for event in human_events if event['type'] == 'human_input_requested'])}}))
-""",
+        inputs={"input_folder": str(root / "examples/procurement_case"), "output_folder": str(out)},
+        config={"execution": {"quick_test": True}, "skill_runtime": {"driver": driver}},
+        runs_root=run_dir.parent, run_id=run_dir.name,
     )
-    assert result == {
-        "status": "READY_FOR_REVIEW", "selected": "cedar", "delta": "NO_RESPONSE",
-        "mode": "MOCK", "report_has_simulation": True, "public_sources": 0,
-        "approval_packet": True, "review_question": True,
-        "review_requests": 4,
-    }
+    final = run["final_artifact"]
+    packet = final["procurement_case"]
+    assert (packet["status"], packet["selected_supplier_id"], packet["mode"]) == ("READY_FOR_REVIEW", "cedar", "MOCK")
+    assert packet["quote_outcomes"][2]["outcome"] == "NO_RESPONSE"
+    assert packet["review_status"] == status and final["recommended_action"] == action
+    assert final["human_review"]["stage"] == "review_outcome"
+    assert not final["evidence"]["public_sources"]
+    assert json.loads((out / "approval-packet.json").read_text()) == packet
+    report = (out / "approval-packet.md").read_text()
+    assert "Simulation values are fictional." in report and "## Review outcome" in report
+    assert final["human_review"]["prompt"] in report
+    assert len(procurement_chat.waits) == len(procurement_chat.applied) == reviews
+    assert not (run_dir / "human.jsonl").exists()
 
 
-def test_case_and_comparison_block_handoffs_are_verified_and_replayable(tmp_path, monkeypatch):
-    import importlib
-    import pytest
+def test_case_and_comparison_block_handoffs_are_verified_and_replayable(tmp_path, monkeypatch, procurement_chat):
+    from mn_sdk.dependencies.wit import compose_wit_agents
+    from wit_workflow_fixture import invoke_phase
     from mn_sdk.blueprints import compile_blueprint
     from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
     from mn_sdk.integrations.block_worker import run as run_block
@@ -134,6 +158,12 @@ def test_case_and_comparison_block_handoffs_are_verified_and_replayable(tmp_path
     configuration = resolve_config(package, {"execution": {"quick_test": True}})
     config = configuration.data
     manifest = compile_blueprint(package, configuration).manifest
+    bundle = CommittedJsonStore(tmp_path / "worker")
+    components = {}
+    for target in compose_wit_agents(manifest, components, root):
+        bundle.commit_bytes(target, components[target], kind="wit_component")
+    wasm = next(n["config"] for n in manifest["agents"]["nodes"]
+                if n.get("config", {}).get("runner_module") == "MirrorNeuron.Runner.Wasmtime")
     descriptor = tmp_path / "worker.json"
     descriptor.write_text(json.dumps(resolved_worker_descriptor(package, manifest)))
     store = CommittedJsonStore(tmp_path / "runs/case-block")
@@ -153,22 +183,27 @@ def test_case_and_comparison_block_handoffs_are_verified_and_replayable(tmp_path
 
     framed = invoke("frame_purchase_request", {"request": {"input_folder": str(root / "examples/procurement_case")}})
     evidence = invoke("build_purchase_evidence", {"previous": framed.outputs["result"]})
-    assessed = invoke("assess_procurement_case", {"previous": evidence.outputs["result"]})
-    summary = store.read(assessed.outputs["result"])
+    guest = {**environment, "MN_BUNDLE_ROOT": str(bundle.run_dir), "MN_RUN_ID": "case-block"}
+    case_input = {"previous": evidence.outputs["result"]}
+    assessed = invoke_phase(wasm, case_input, guest)
+    summary = store.read(assessed)
     packet = store.read(summary["case_packet"])
     assert packet["status"] == "READY_FOR_REVIEW" and packet["selected_supplier_id"] == "cedar"
     comparison = {"previous": evidence.outputs["result"]}
     for alias in ["market", "cost", "risk"]:
         comparison = invoke("compare_purchase_options", comparison, alias=alias).outputs
     audited = invoke("audit_purchase_recommendation", {"previous": comparison["result"]})
-    def repeated(*args, **kwargs):
-        raise AssertionError("completed case assessment executed again")
-    monkeypatch.setattr(importlib.import_module("domain.case_packet"), "assess_procurement_case", repeated)
-    assert invoke("assess_procurement_case", {"previous": evidence.outputs["result"]}) == assessed
-    joined = {"previous": audited.outputs["result"], "case_assessment": assessed.outputs["result"]}
+    assert invoke_phase(wasm, case_input, guest) == assessed
+    review_input = {"case_assessment": assessed}
+    reviewed = invoke("review_procurement_case", review_input)
+    assert invoke("review_procurement_case", review_input) == reviewed
+    assert len(procurement_chat.waits) == 4
+    joined = {"previous": audited.outputs["result"], "case_review": reviewed.outputs["result"]}
     published = invoke("publish_purchase_decision_packet", joined)
     assert published.status == "completed"
-    assert store.read_path("final_artifact.json")["procurement_case"] == packet
+    published_packet = store.read_path("final_artifact.json")["procurement_case"]
+    assert published_packet["decision_digest"] == packet["decision_digest"]
+    assert published_packet["review_status"] == "APPROVED"
     assert "Simulation values are fictional." in (tmp_path / "output/procurement_manager_report.md").read_text()
     assert not store.path("workflow_state/procurement_manager_state.json").exists()
     store.path("workflow_state/procurement_case_packet.json").write_text('{"status":"tampered"}')

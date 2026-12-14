@@ -12,7 +12,7 @@ from mn_sdk_common.committed_artifacts import CommittedJsonStore
 from mn_sdk.step_runtime import StepContext
 
 ROOT = Path(__file__).resolve().parents[1] / "vc_assistant"
-pytestmark = pytest.mark.usefixtures("workflow_budget_owner")
+pytestmark = pytest.mark.usefixtures("workflow_budget_owner", "vc_entity_queue")
 
 
 @pytest.fixture
@@ -270,8 +270,7 @@ def test_native_planner_uses_snapshot_instead_of_mutable_workflow_views(intake, 
     assert not intake.store.path("workflow_state/runtime_context.json").exists()
 
 
-def test_interrupted_planning_outcome_fences_another_model_dispatch(intake):
-    from mn_blueprint_blocks import BlockError
+def test_interrupted_planning_is_redone_and_charged_again_on_resume(intake):
     config = planning_config(intake)
     evidence = normalized(intake, config=config)
     model = PlanningModel()
@@ -283,32 +282,40 @@ def test_interrupted_planning_outcome_fences_another_model_dispatch(intake):
     model.generate_json = interrupted
     with pytest.raises(KeyboardInterrupt):
         intake.invoke("research_planner", {"previous": evidence}, config=config, model=model)
-    with pytest.raises(BlockError) as failure:
-        intake.invoke("research_planner", {"previous": evidence}, config=config, model=model)
-    assert failure.value.code == "outcome_unknown" and model.calls == 1
     assert not intake.store.path("vc/intake/research_planner.json").exists()
+    del model.generate_json
+    result = intake.invoke("research_planner", {"previous": evidence}, config=config, model=model)
+    state = intake.store.read(intake.store.read(result)["state"])["data"]
+    assert model.calls == 2 and state["action_ledger"]["used"] == 2
 
 
-def test_optional_review_interruption_keeps_its_charge_and_saved_plan(intake):
+@pytest.mark.parametrize("required", [False, True])
+def test_interrupted_review_is_sent_again_and_charged_again_on_resume(intake, required):
     config, model = planning_config(intake, review=True), PlanningModel()
+    config["llm"]["require_live"] = required
     evidence = normalized(intake, config=config)
-    generate = model.generate_json
+    generate, lost = model.generate_json, []
 
     def interrupted_review(**request):
-        if model.calls == 1:
+        # Planning is the first model call; lose the reply to the first two reviews.
+        if model.calls >= 1 and len(lost) < 2:
             model.calls += 1
+            lost.append(request)
             raise KeyboardInterrupt("synthetic lost review outcome")
         return generate(**request)
 
     model.generate_json = interrupted_review
-    with pytest.raises(KeyboardInterrupt):
-        intake.invoke("research_planner", {"previous": evidence}, config=config, model=model)
+    if required:
+        model.provider = "synthetic-live"
+    for _ in range(2):
+        with pytest.raises(KeyboardInterrupt):
+            intake.invoke("research_planner", {"previous": evidence}, config=config, model=model)
     result = intake.invoke("research_planner", {"previous": evidence}, config=config, model=model)
     state = intake.store.read(intake.store.read(result)["state"])["data"]
-    assert model.calls == 2 and state["action_ledger"]["used"] == 2
-    assert state["actor_findings"]["research_planner"]["provider"] == "actor_review_unavailable"
-    assert state["actor_review_warnings"]
-    assert json.loads(intake.store.path("workflow_state/action_ledger.json").read_text())["used"] == 2
+    assert model.calls == 4 and state["action_ledger"]["used"] == 4
+    assert state["actor_findings"]["research_planner"]["provider"] == model.provider
+    assert not state["actor_review_warnings"]
+    assert lost[0] == lost[1]
 
 
 def test_native_planner_rejects_another_job_before_model_initialization(intake, monkeypatch):
@@ -422,16 +429,30 @@ def test_parallel_private_research_workers_share_one_action_and_join_verified_ev
     assert len(calls) == 1
 
 
-def test_unknown_public_research_outcome_fences_browser_redispatch(intake, monkeypatch):
-    from mn_blueprint_blocks import BlockError
+def test_resumed_public_research_redoes_only_the_interrupted_company(intake, monkeypatch):
+    other = intake.source.parent.parent / "beta"
+    other.mkdir()
+    (other / "pitch.txt").write_text("Company: Beta\nProduct: working prototype.\n")
     config, calls = public_config(intake), []
     plan = planned(intake, config)
-    install_public_tool(monkeypatch, calls, interrupted=True)
+    module = importlib.import_module("domain.public_researcher")
+    install_public_tool(monkeypatch, calls)
+    research = module._run_research_agent
+    def paused_on_second_company(company, *args):
+        if calls:
+            install_public_tool(monkeypatch, calls, interrupted=True)
+            return module._run_research_agent(company, *args)
+        return research(company, *args)
+    monkeypatch.setattr(module, "_run_research_agent", paused_on_second_company)
     with pytest.raises(KeyboardInterrupt):
         intake.invoke("funding_researcher", {"previous": plan}, config=config)
-    with pytest.raises(BlockError) as failure:
-        intake.invoke("funding_researcher", {"previous": plan}, config=config)
-    assert failure.value.code == "outcome_unknown" and len(calls) == 1
+    finished, interrupted = [company for company, _role in calls]
+    install_public_tool(monkeypatch, calls)
+    result = intake.invoke("funding_researcher", {"previous": plan}, config=config)
+    assert [company for company, _role in calls] == [finished, interrupted, interrupted]
+    state = intake.store.read(intake.store.read(result)["state"])["data"]
+    assert set(state["research_branch"]["sources"]) == {finished, interrupted}
+    assert state["action_ledger"]["used"] == 3
 
 
 @pytest.mark.parametrize("role", ["research_planner", "rendered_page_researcher"])
@@ -704,7 +725,7 @@ def test_native_publication_crosses_private_workers_with_complete_sources_and_re
     assert (batch_dir / "outputs/watch_state.json").is_file()
     assert not (batch_dir / "outputs/result.json").exists()
     assert not store.path("workflow_state/runtime_context.json").exists()
-    from mn_context_engine_sdk.intelligent_system import corpus_job_id
+    from mn_sdk.membrane.intelligent_system import corpus_job_id
     scope = (corpus_job_id("job", "sources"), None)
     assert scope in text_memory_transport.scopes
     assert any("score-only" in body for body in text_memory_transport.scopes[scope].values())
@@ -816,3 +837,12 @@ def test_native_intake_uses_explicit_staged_folder_without_runtime_context(intak
     assert state["files"][0]["relative_path"] == "acme/pitch.txt"
     assert intake.invoke("startup_folder_watcher", inputs) == first
     assert not intake.store.path("workflow_state/runtime_context.json").exists()
+
+
+def test_every_worker_step_opts_into_resume_after_pause():
+    package = read_blueprint(ROOT)
+    nodes = compile_blueprint(package, resolve_config(package, {})).manifest["agents"]["nodes"]
+    workers = [node["config"] for node in nodes
+        if str(node.get("config", {}).get("runner_module", "")).endswith("DockerWorker")]
+    assert workers and all(config.get("resume_from_checkpoint") is True
+        and config.get("idempotent") is True for config in workers)

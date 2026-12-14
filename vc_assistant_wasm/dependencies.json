@@ -1,0 +1,94 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/dependencies.schema.json",
+  "skills": [
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "actor_review_skill",
+      "version": "1.0.0",
+      "sha256": "9ac2c91f630bad76315d11368d76e15a055f684ff2e39bb5c0185b17eda69dbe"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "client_report_skill",
+      "version": "1.0.0",
+      "sha256": "9edd6499b52d14b24b8de0efddee4e032443d20f11ba1bc5dd22bbe1fa7d9407"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "docs_to_markdown_skill",
+      "version": "1.0.0",
+      "sha256": "0589ebba23ed49e0544eb72ba9b9b85d691ec4154d7bbe9b05429cd46deb6a72"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "evidence_engine_skill",
+      "version": "1.0.0",
+      "sha256": "847d4969a8e2dae4d2867bdcb91ae79e78fd57b1f3843db850af35a79655ee4c"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "public_research_orchestrator_skill",
+      "version": "1.0.0",
+      "sha256": "493e01609b0dc25e2794dbe57a3bc5d188854b542eb90a749cfec2041da7dfc8"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "scoring_framework_skill",
+      "version": "1.0.0",
+      "sha256": "1a619afcd9ac6c4ab2523b5c9b5afe13b2068fae9502211bf06985caae1e8d4c"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "web_browser_skill",
+      "version": "1.0.0",
+      "sha256": "47558723dcf7bdcaf9088077f94838eec049851bfa5b774ec15242f7ffa9444c"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "web_report_skill",
+      "version": "1.0.0",
+      "sha256": "6cae5304f60bce353536c7ac54c1332c090e4a59a56a0cede0f4ac1ac8af37c8"
+    }
+  ],
+  "agents": [],
+  "packages": [
+    {
+      "type": "wit",
+      "source": "payload",
+      "name": "mn_sdk_source_files",
+      "version": "1.0.0",
+      "path": "wasm/packages/source-files.wasm",
+      "sha256": "34403bbca72f2c8fe302e4733ee87ab488d84143993ffa18429dd5e631a1c88e"
+    },
+    {
+      "type": "wit",
+      "source": "payload",
+      "name": "mn_sdk_workflow_blocks",
+      "version": "1.0.0",
+      "path": "wasm/packages/workflow-blocks.wasm",
+      "sha256": "85a5a1a86efa3f3cfa41a6d8cf013d4279efe8d4b09f772ee94a0ce362879659"
+    },
+    {
+      "type": "wit",
+      "source": "payload",
+      "name": "mn_sdk_workflow_context",
+      "version": "1.0.0",
+      "path": "wasm/packages/workflow-context.wasm",
+      "sha256": "d363dee8b908ec3f20a735ab9664004b708f21fc340cd5368efb75e6aa91fe05"
+    }
+  ],
+  "motifs": [
+    {
+      "uses": "mn-motifs.entity_queue@1",
+      "sha256": "5c4d31db19757a7db8a6a3e4cf98cc2fc42e06af21e5f78f8af2a1660e702497"
+    }
+  ]
+}

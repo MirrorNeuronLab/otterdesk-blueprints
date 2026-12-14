@@ -15,9 +15,7 @@
       "goal": "Validate the bounded verification request and its pinned evidence before intake.",
       "needs": [],
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "admit_scope",
           "fields": {
             "verification_scope": {
               "$ref": "run_input",
@@ -31,6 +29,14 @@
                 "assurance_evidence_sha256"
               ]
             }
+          },
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
           }
         }
       }
@@ -40,18 +46,13 @@
       "kind": "source",
       "label": "Capture source and plan",
       "goal": "Freeze the selected source, scope and applicable criteria.",
-      "needs": [
-        "admit_verification_scope"
-      ],
       "control": {
         "retry": {
           "max_attempts": 2
         }
       },
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "run_capture_subject",
           "fields": {
             "verification_scope": {
               "$ref": "upstream",
@@ -81,6 +82,14 @@
                 "collaboration_peers"
               ]
             }
+          },
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
           }
         }
       }
@@ -90,22 +99,25 @@
       "kind": "stage",
       "label": "Perform verification",
       "goal": "Record each required attempt against its immutable assignment.",
-      "needs": [
-        "capture_subject"
-      ],
       "control": {
         "retry": {
           "max_attempts": 2
         }
       },
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "run_evaluate_checks",
           "fields": {
             "previous": {
               "$ref": "upstream",
               "step_id": "capture_subject",
+              "path": [
+                "result"
+              ]
+            }
+          },
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
               "path": [
                 "result"
               ]
@@ -119,18 +131,13 @@
       "kind": "sink",
       "label": "Publish verification report",
       "goal": "Publish the verdict, evidence and unresolved work.",
-      "needs": [
-        "evaluate_checks"
-      ],
       "control": {
         "retry": {
           "max_attempts": 2
         }
       },
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "run_publish_report",
           "fields": {
             "report": {
               "$ref": "upstream",
@@ -139,7 +146,47 @@
                 "result"
               ]
             }
+          },
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
           }
+        }
+      }
+    }
+  ],
+  "motifs": [
+    {
+      "uses": "mn-motifs.verification_review@1",
+      "sha256": "47af759a49a4a0261fa2f0f32d8b8778dd006a77cf27194e324b3b1d3608dab4",
+      "bindings": {
+        "admit": {
+          "step": "admit_verification_scope",
+          "agents": [
+            "admit_scope"
+          ]
+        },
+        "capture": {
+          "step": "capture_subject",
+          "agents": [
+            "run_capture_subject"
+          ]
+        },
+        "evaluate": {
+          "step": "evaluate_checks",
+          "agents": [
+            "run_evaluate_checks"
+          ]
+        },
+        "publish": {
+          "step": "publish_report",
+          "agents": [
+            "run_publish_report"
+          ]
         }
       }
     }

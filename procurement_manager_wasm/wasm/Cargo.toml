@@ -1,0 +1,19 @@
+[package]
+name = "procurement-worker"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+chrono = {version = "0.4", default-features = false, features = ["std", "clock"]}
+mn-sdk-worker = "=0.1.1"
+regex = {version = "1", default-features = false, features = ["std", "unicode"]}
+serde_json = {version = "1", features = ["preserve_order"]}
+sha2 = "0.10"
+wit-bindgen = "=0.63.0"
+
+[profile.release]
+lto = true
+opt-level = "s"
+strip = "debuginfo"

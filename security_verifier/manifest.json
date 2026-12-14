@@ -3,7 +3,7 @@
   "id": "security_verifier",
   "name": "Security verifier",
   "tagline": "Verify access decisions",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "payload_api": "mn.blueprint.v1",
   "description": "Compare recorded access decisions with approved policy by actor, action and resource. Surface static guard findings separately.",
   "workflow": "workflow.json",

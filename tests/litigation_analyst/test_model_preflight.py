@@ -12,14 +12,9 @@ from test_litigation_analyst import BLUEPRINT
 
 @pytest.fixture
 def context(tmp_path):
-    return BlockContext(
-        CommittedJsonStore(tmp_path / "run"),
-        "preflight",
-        "test-v1",
+    return BlockContext(CommittedJsonStore(tmp_path / "run"), "preflight", "test-v1",
         config=resolve_config(read_blueprint(BLUEPRINT)).data,
-        job_id="preflight-job",
-        run_id="preflight-run",
-    )
+        job_id="preflight-job", run_id="preflight-run")
 
 
 def receipt(context):
@@ -30,19 +25,11 @@ def response(value):
     return {"choices": [{"message": {"content": json.dumps(value)}}]}
 
 
-def test_default_preflight_accepts_model_latency_beyond_ten_seconds(
-    context, monkeypatch
-):
+def test_default_preflight_accepts_model_latency_beyond_ten_seconds(context, monkeypatch):
     from domain.model_preflight import check
 
-    client = LLMClient(
-        model="registered-model",
-        provider="litellm",
-        api_base="http://gateway.test/v1",
-        timeout_seconds=180,
-        max_tokens=8192,
-        strict=True,
-    )
+    client = LLMClient(model="registered-model", provider="litellm",
+        api_base="http://gateway.test/v1", timeout_seconds=180, max_tokens=8192, strict=True)
     monkeypatch.setattr(LLMClient, "from_env", lambda **kwargs: client)
     calls = []
 
@@ -54,12 +41,8 @@ def test_default_preflight_accepts_model_latency_beyond_ten_seconds(
         assert model == client.model and options["provider"] == client.provider
         assert options["api_base"] == client.api_base
         assert json.loads(payload["messages"][1]["content"]) == {
-            "task": "Return ready=true. No case evidence is supplied."
-        }
-        assert (
-            payload["max_tokens"]
-            == context.config["context_memory"]["policy"]["output_tokens"]
-        )
+            "task": "Return ready=true. No case evidence is supplied."}
+        assert payload["max_tokens"] == context.config["context_memory"]["policy"]["output_tokens"]
         return response({"ready": True})
 
     monkeypatch.setattr("mn_sdk.llm.runtime_model_json_request", request)
@@ -72,12 +55,8 @@ def test_default_preflight_accepts_model_latency_beyond_ten_seconds(
     assert receipt(context)["fallback_model"] is None
 
 
-@pytest.mark.parametrize(
-    "cap,model_timeout,expected", [(25, 180, 25), (180, 5, 5), (None, 45, 45)]
-)
-def test_explicit_preflight_cap_never_extends_model_timeout(
-    context, monkeypatch, cap, model_timeout, expected
-):
+@pytest.mark.parametrize("cap,model_timeout,expected", [(25, 180, 25), (180, 5, 5), (None, 45, 45)])
+def test_explicit_preflight_cap_never_extends_model_timeout(context, monkeypatch, cap, model_timeout, expected):
     from domain.model_preflight import check
 
     context.config["model_preflight"]["timeout_seconds"] = cap
@@ -94,16 +73,11 @@ def test_explicit_preflight_cap_never_extends_model_timeout(
 
 
 @pytest.mark.parametrize("timeout", [True, 0, -1, "10", float("nan"), float("inf")])
-def test_invalid_preflight_cap_fails_before_model_dispatch(
-    context, monkeypatch, timeout
-):
+def test_invalid_preflight_cap_fails_before_model_dispatch(context, monkeypatch, timeout):
     from domain.model_preflight import check
 
     context.config["model_preflight"]["timeout_seconds"] = timeout
-    monkeypatch.setattr(
-        "mn_sdk.llm.runtime_model_json_request",
-        lambda *a, **kw: pytest.fail("Dispatched invalid settings"),
-    )
+    monkeypatch.setattr("mn_sdk.llm.runtime_model_json_request", lambda *a, **kw: pytest.fail("Dispatched invalid settings"))
     with pytest.raises(ValueError, match="positive finite number"):
         check(context, LLMClient())
 
@@ -136,10 +110,7 @@ def test_failed_request_retains_safe_actionable_reason(context, monkeypatch, tim
 def test_preflight_requires_valid_readiness_output(context, monkeypatch):
     from domain.model_preflight import check
 
-    monkeypatch.setattr(
-        "mn_sdk.llm.runtime_model_json_request",
-        lambda *a, **kw: response({"ready": False}),
-    )
+    monkeypatch.setattr("mn_sdk.llm.runtime_model_json_request", lambda *a, **kw: response({"ready": False}))
     with pytest.raises(ValueError, match="readiness check failed"):
         check(context, LLMClient(strict=True))
     assert receipt(context)["status"] == "unavailable"

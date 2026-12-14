@@ -15,7 +15,6 @@ from mn_sdk.blueprint.outputs import publish_artifact_bundle
 from mn_sdk_common.publication import ArtifactWrite
 
 from domain.preview import publish_preview
-from domain.scan_io import read_header
 
 SCENE = "scene.usdc"
 REPORT = "scan_result.json"
@@ -59,15 +58,6 @@ def run_nurec(block, command, *paths):
         raise RuntimeError("NuRec couldn't process the scan. Check the PLY export and the NVIDIA runtime.")
 
 
-def check_scan(block, inputs):
-    request = capture_declared_inputs(block, inputs, runtime_file=__file__)
-    source = Path(request["scan_file"])
-    if source.suffix.lower() != ".ply" or source.is_symlink() or not source.is_file():
-        raise ValueError("Choose a registered PLY point cloud.")
-    with source.open("rb") as stream:
-        return {"scan_file": str(source), "point_count": read_header(stream).count}
-
-
 def publish_conversion(block, scan, work):
     receipt_path = block.root + "/conversion.json"
     if block.store.path(receipt_path).is_file():
@@ -101,7 +91,12 @@ def publish_conversion(block, scan, work):
 
 
 def convert_scan(block, inputs):
-    scan = inputs["scan"]
+    checked = inputs["scan"]
+    admitted = capture_declared_inputs(block, {}, runtime_file=__file__)
+    source = Path(admitted["scan_file"])
+    if source.suffix.lower() != ".ply" or source.is_symlink() or not source.is_file():
+        raise ValueError("Choose a registered PLY point cloud.")
+    scan = {**checked, "scan_file": str(source)}
 
     def activity(message, kind, level="info"):
         report_activity(message, kind=kind, level=level, step_id=block.step_id, run_dir=block.store.run_dir)

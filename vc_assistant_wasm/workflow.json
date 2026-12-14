@@ -1,0 +1,676 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/workflow.schema.json",
+  "dynamic": {
+    "apply_at": "between_steps",
+    "enabled": false,
+    "patch_events": []
+  },
+  "execution": {
+    "strategy": "parallel"
+  },
+  "policy": {
+    "failure": {
+      "default": "fail_closed"
+    },
+    "human": {
+      "allowed_decisions": [
+        "approve",
+        "revise",
+        "reject"
+      ],
+      "blocked_actions": [
+        "make_investment_decision",
+        "send_investment_recommendation",
+        "share_confidential_documents",
+        "submit_term_sheet",
+        "contact_founder_without_review",
+        "mark_scores_as_final_valuation"
+      ],
+      "decision_event": "human_decision_applied",
+      "default_action": "reject",
+      "enabled": true,
+      "events": [
+        "human_notice",
+        "human_input_requested",
+        "human_input_received",
+        "human_input_timeout",
+        "human_decision_applied"
+      ],
+      "mode": "approval_required",
+      "reason": "Human approval is required before any external sharing, investment action, founder contact, valuation use, or downstream decision.",
+      "request_event": "human_input_requested",
+      "response_event": "human_input_received",
+      "timeout_event": "human_input_timeout",
+      "timeout_seconds": 3600
+    }
+  },
+  "state": {
+    "document_folder": {
+      "from": "$inputs.document_folder"
+    },
+    "final_report": {},
+    "output_folder": {
+      "from": "$inputs.output_folder"
+    },
+    "workflow": {}
+  },
+  "steps": [
+    {
+      "goal": "Detect startup document changes and persist the input-file inventory for this run.",
+      "id": "detect_packet_changes",
+      "kind": "source",
+      "label": "Detect Packet Changes",
+      "needs": [],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "startup_folder_watcher",
+          "fields": {
+            "document_folder": {
+              "$ref": "run_input",
+              "path": [
+                "document_folder"
+              ]
+            },
+            "output_folder": {
+              "$ref": "run_input",
+              "path": [
+                "output_folder"
+              ]
+            },
+            "monitoring": {
+              "$ref": "run_input",
+              "path": [
+                "monitoring"
+              ]
+            },
+            "force_reprocess": {
+              "$ref": "run_input",
+              "path": [
+                "force_reprocess"
+              ]
+            },
+            "input_folder": {
+              "$ref": "run_input",
+              "path": [
+                "input_folder"
+              ]
+            },
+            "field_profile": {
+              "$ref": "run_input",
+              "path": [
+                "field_profile"
+              ]
+            },
+            "supervisor_instructions": {
+              "$ref": "run_input",
+              "path": [
+                "supervisor_instructions"
+              ]
+            }
+          },
+          "output_field": "packet_changes"
+        }
+      }
+    },
+    {
+      "goal": "Group startup documents by company, resolve aliases, and create stable company ids and slugs.",
+      "id": "assemble_company_packets",
+      "kind": "stage",
+      "label": "Assemble Company Packets",
+      "needs": [
+        "detect_packet_changes"
+      ],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "company_packet_grouper",
+          "fields": {
+            "document_folder": {
+              "$ref": "run_input",
+              "path": [
+                "document_folder"
+              ]
+            },
+            "output_folder": {
+              "$ref": "run_input",
+              "path": [
+                "output_folder"
+              ]
+            },
+            "monitoring": {
+              "$ref": "run_input",
+              "path": [
+                "monitoring"
+              ]
+            },
+            "force_reprocess": {
+              "$ref": "run_input",
+              "path": [
+                "force_reprocess"
+              ]
+            },
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "detect_packet_changes",
+              "path": [
+                "packet_changes"
+              ]
+            }
+          },
+          "output_field": "company_packets"
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 1200
+      },
+      "goal": "Convert the captured documents to redacted Markdown and record their source references.",
+      "id": "extract_document_evidence",
+      "kind": "stage",
+      "label": "Extract Document Evidence",
+      "needs": [
+        "assemble_company_packets"
+      ],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "document_evidence_extractor",
+          "fields": {
+            "document_folder": {
+              "$ref": "run_input",
+              "path": [
+                "document_folder"
+              ]
+            },
+            "output_folder": {
+              "$ref": "run_input",
+              "path": [
+                "output_folder"
+              ]
+            },
+            "monitoring": {
+              "$ref": "run_input",
+              "path": [
+                "monitoring"
+              ]
+            },
+            "force_reprocess": {
+              "$ref": "run_input",
+              "path": [
+                "force_reprocess"
+              ]
+            },
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "assemble_company_packets",
+              "path": [
+                "company_packets"
+              ]
+            }
+          },
+          "output_field": "document_evidence"
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 1200
+      },
+      "goal": "Normalize company claims from the extracted evidence and identify packets that need research.",
+      "id": "normalize_company_claims",
+      "kind": "stage",
+      "label": "Normalize Company Claims",
+      "needs": [
+        "extract_document_evidence"
+      ],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "claim_normalizer",
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "extract_document_evidence",
+              "path": [
+                "document_evidence"
+              ]
+            }
+          },
+          "output_field": "company_evidence"
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 1200
+      },
+      "goal": "Create privacy-safe public research queries from company name, domain, category, and non-confidential claims.",
+      "id": "plan_public_research",
+      "kind": "stage",
+      "label": "Plan Public Research",
+      "needs": [
+        "normalize_company_claims"
+      ],
+      "run": {
+        "with": {
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "normalize_company_claims",
+              "path": [
+                "company_evidence"
+              ]
+            }
+          },
+          "outputs": {
+            "research_plan": {
+              "$ref": "flow_output"
+            }
+          }
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 3600
+      },
+      "goal": "Collect public identity, funding, market, comparable, traction, and rendered-page evidence with a specialist research crew.",
+      "id": "collect_public_research",
+      "kind": "stage",
+      "label": "Collect Public Research",
+      "run": {
+        "with": {
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "plan_public_research",
+              "path": [
+                "research_plan",
+                "result"
+              ]
+            }
+          },
+          "outputs": {
+            "public_research": {
+              "$ref": "flow_output"
+            }
+          }
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 900
+      },
+      "goal": "Merge public findings with local claims and flag confirmations, contradictions, missing evidence, and source-quality warnings.",
+      "id": "reconcile_research_evidence",
+      "kind": "stage",
+      "label": "Reconcile Research Evidence",
+      "run": {
+        "with": {
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "collect_public_research",
+              "path": [
+                "public_research"
+              ]
+            }
+          },
+          "outputs": {
+            "reconciled_evidence": {
+              "$ref": "flow_output"
+            }
+          }
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 900
+      },
+      "goal": "Calculate all seven deterministic valuation methods from the reconciled company facts.",
+      "id": "compute_valuation_scores",
+      "kind": "stage",
+      "label": "Calculate valuation scores in Wasmtime",
+      "needs": [
+        "reconcile_research_evidence"
+      ],
+      "run": {
+        "definition": "mn_sdk.integrations.wit_step",
+        "with": {
+          "agent_id": "wasm_valuation_calculator",
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "reconcile_research_evidence",
+              "path": [
+                "reconciled_evidence",
+                "result"
+              ]
+            }
+          },
+          "output_field": "wasm_scores"
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 1800
+      },
+      "goal": "Review and publish the seven calculated valuation methods with the existing specialist scoring crew.",
+      "id": "calculate_valuation_scores",
+      "kind": "stage",
+      "label": "Review and publish valuation scores",
+      "needs": [
+        "reconcile_research_evidence",
+        "compute_valuation_scores"
+      ],
+      "run": {
+        "definition": "mn_wit_graph",
+        "with": {
+          "fields": {
+            "document_folder": {
+              "$ref": "run_input",
+              "path": [
+                "document_folder"
+              ]
+            },
+            "output_folder": {
+              "$ref": "run_input",
+              "path": [
+                "output_folder"
+              ]
+            },
+            "monitoring": {
+              "$ref": "run_input",
+              "path": [
+                "monitoring"
+              ]
+            },
+            "force_reprocess": {
+              "$ref": "run_input",
+              "path": [
+                "force_reprocess"
+              ]
+            },
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "reconcile_research_evidence",
+              "path": [
+                "reconciled_evidence",
+                "result"
+              ]
+            },
+            "wasm_scores": {
+              "$ref": "upstream",
+              "step_id": "compute_valuation_scores",
+              "path": [
+                "wasm_scores"
+              ]
+            }
+          },
+          "flow": {
+            "type": "parallel",
+            "items": [
+              {
+                "type": "agent",
+                "agent_id": "berkus_scorer"
+              },
+              {
+                "type": "agent",
+                "agent_id": "scorecard_bill_payne_scorer"
+              },
+              {
+                "type": "agent",
+                "agent_id": "risk_factor_summation_scorer"
+              },
+              {
+                "type": "agent",
+                "agent_id": "venture_capital_method_scorer"
+              },
+              {
+                "type": "agent",
+                "agent_id": "first_chicago_scorer"
+              },
+              {
+                "type": "agent",
+                "agent_id": "comparables_market_multiple_scorer"
+              },
+              {
+                "type": "agent",
+                "agent_id": "cost_to_duplicate_scorer"
+              }
+            ]
+          },
+          "outputs": {
+            "valuation_scores": {
+              "$ref": "flow_output"
+            }
+          }
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 900
+      },
+      "goal": "Check math, missing evidence handling, contradictory assumptions, unsupported valuation claims, and formula completeness.",
+      "id": "audit_valuation_analysis",
+      "kind": "stage",
+      "label": "Audit Valuation Analysis",
+      "needs": [
+        "calculate_valuation_scores"
+      ],
+      "run": {
+        "definition": "mn_wit_graph",
+        "with": {
+          "fields": {
+            "document_folder": {
+              "$ref": "run_input",
+              "path": [
+                "document_folder"
+              ]
+            },
+            "output_folder": {
+              "$ref": "run_input",
+              "path": [
+                "output_folder"
+              ]
+            },
+            "monitoring": {
+              "$ref": "run_input",
+              "path": [
+                "monitoring"
+              ]
+            },
+            "force_reprocess": {
+              "$ref": "run_input",
+              "path": [
+                "force_reprocess"
+              ]
+            },
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "calculate_valuation_scores",
+              "path": [
+                "valuation_scores"
+              ]
+            }
+          },
+          "flow": {
+            "type": "agent",
+            "agent_id": "score_consistency_auditor"
+          },
+          "outputs": {
+            "audited_analysis": {
+              "$ref": "flow_output"
+            }
+          }
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 900
+      },
+      "goal": "Write per-company reports: analysis, method scores, research sources, evidence, and warnings.",
+      "id": "write_company_reports",
+      "kind": "stage",
+      "label": "Write Company Reports",
+      "needs": [
+        "audit_valuation_analysis"
+      ],
+      "run": {
+        "with": {
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "audit_valuation_analysis",
+              "path": [
+                "audited_analysis",
+                "result"
+              ]
+            }
+          },
+          "outputs": {
+            "company_reports": {
+              "$ref": "flow_output"
+            }
+          }
+        }
+      }
+    },
+    {
+      "control": {
+        "timeout_seconds": 900
+      },
+      "goal": "Write root-level company index, research coverage, method coverage, queue, and run summary artifacts.",
+      "id": "publish_batch_summary",
+      "kind": "sink",
+      "label": "Publish Batch Summary",
+      "run": {
+        "with": {
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "step_id": "write_company_reports",
+              "path": [
+                "company_reports",
+                "result"
+              ]
+            }
+          },
+          "outputs": {
+            "batch_summary": {
+              "$ref": "flow_output"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "workflow_id": "vc_assistant_wasm_v1",
+  "motifs": [
+    {
+      "uses": "mn-motifs.plan_fan_out_join@1",
+      "sha256": "2622c3da7d84551bce9805499f788d48dbd5551db879bfa60211af8f84af1d88",
+      "inputs": {
+        "document_folder": {
+          "$ref": "run_input",
+          "path": [
+            "document_folder"
+          ]
+        },
+        "output_folder": {
+          "$ref": "run_input",
+          "path": [
+            "output_folder"
+          ]
+        },
+        "monitoring": {
+          "$ref": "run_input",
+          "path": [
+            "monitoring"
+          ]
+        },
+        "force_reprocess": {
+          "$ref": "run_input",
+          "path": [
+            "force_reprocess"
+          ]
+        }
+      },
+      "bindings": {
+        "plan": {
+          "step": "plan_public_research",
+          "agents": [
+            "research_planner"
+          ]
+        },
+        "work": {
+          "step": "collect_public_research",
+          "agents": [
+            "company_identity_researcher",
+            "funding_researcher",
+            "market_comp_researcher",
+            "traction_verifier",
+            "rendered_page_researcher"
+          ]
+        },
+        "join": {
+          "step": "reconcile_research_evidence",
+          "agents": [
+            "research_reconciler"
+          ]
+        }
+      }
+    },
+    {
+      "uses": "mn-motifs.work_publish@1",
+      "sha256": "5adc4fed40111693560302d09411fef6ca1f4cb0890217da4e73b719552f98de",
+      "bindings": {
+        "work": {
+          "step": "write_company_reports",
+          "agents": [
+            "company_report_writer"
+          ]
+        },
+        "publish": {
+          "step": "publish_batch_summary",
+          "agents": [
+            "batch_index_writer"
+          ]
+        }
+      },
+      "inputs": {
+        "document_folder": {
+          "$ref": "run_input",
+          "path": [
+            "document_folder"
+          ]
+        },
+        "output_folder": {
+          "$ref": "run_input",
+          "path": [
+            "output_folder"
+          ]
+        },
+        "monitoring": {
+          "$ref": "run_input",
+          "path": [
+            "monitoring"
+          ]
+        },
+        "force_reprocess": {
+          "$ref": "run_input",
+          "path": [
+            "force_reprocess"
+          ]
+        }
+      }
+    }
+  ]
+}

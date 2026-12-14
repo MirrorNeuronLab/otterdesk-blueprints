@@ -72,6 +72,15 @@ def assert_modular_payload(blueprint_id: str) -> None:
             instance = validate_instance(spec["with"]["instance"])
             assert spec["with"]["revision"] == f"{blueprint_id}@{read_blueprint(blueprint).manifest['version']}"
             assert instance.hooks["operation"].startswith("domain.")
+        elif spec["handler"] == "mn_sdk.integrations.wit_step":
+            compiled = expanded_manifest(blueprint_id)
+            workers = [n["config"] for n in compiled["agents"]["nodes"]
+                       if n["node_id"].endswith("__" + agent_id) and n.get("config", {}).get("runner_module")]
+            assert workers
+            for worker in workers:
+                assert worker["runner_module"] == "MirrorNeuron.Runner.Wasmtime"
+                assert worker["wasm_config"]["operation"] == spec["with"]["operation"]
+                assert (blueprint / "payloads" / worker["wasm_component"]).is_file()
         else:
             assert (blueprint / "payloads" / "agents" / f"{agent_id}.py").exists()
             assert spec["handler"] == f"agents.{agent_id}"
@@ -133,7 +142,11 @@ for node in manifest["agents"]["nodes"]:
     if not env.get("MN_WORKFLOW_STEP_HANDLER"):
         continue
     module = importlib.import_module(env["MN_WORKFLOW_STEP_HANDLER"])
-    assert callable(module.run)
+    if node["config"].get("runner_module") == "MirrorNeuron.Runner.Wasmtime":
+        assert module.__name__ == "mn_sdk.integrations.wit_step"
+        assert callable(module.build_step_spec) and node["config"]["wasm_config"]["operation"]
+    else:
+        assert callable(module.run)
     parameters = json.loads(env.get("MN_WORKFLOW_STEP_WITH_JSON", "{{}}"))
     if module.__name__ == "mn_sdk.integrations.block_worker":
         instance = parameters.get("instance") or manifest["metadata"]["mn_blocks_lock"]["steps"][parameters["block_step_id"]]

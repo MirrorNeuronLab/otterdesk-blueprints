@@ -19,10 +19,10 @@ REGRESSIONS = {
 
 
 @pytest.mark.parametrize("role", REGRESSIONS)
-def test_standalone_workers_share_the_cpu_node(role):
+def test_standalone_workers_can_share_a_49_gib_host(role):
     package = read_blueprint(ROOT / (role + "_verifier"))
     profile = normalize_run_resources(compile_blueprint(package).manifest)
-    assert profile == {"mode": "shared", "cpu_cores": 1, "memory_mb": 1024, "disk_mb": 1024}
+    assert profile == {"mode": "shared", "cpu_cores": 1, "memory_mb": 49 * 1024, "disk_mb": 1024}
 
 
 @pytest.mark.parametrize("role", REGRESSIONS)

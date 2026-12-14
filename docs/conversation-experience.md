@@ -7,7 +7,7 @@ All published packages expose optional app guidance at `payloads/prompts/convers
 | Computer Use (local) | Communication and future task rules | Frozen task and observed screen outcome; private navigation and visual memory do not prove a current action succeeded. |
 | Procurement Manager | Communication and future review rules | Post-intake analysis context; no public-query leakage, ranking or transaction authority. |
 | Architecture Advisor | Explanation preferences | Source snapshot and configured review files retain scope authority. |
-| Code verifier | Explanation preferences | Exact Core rule-list approval and Job rule knowledge remain authoritative. |
+| Software verifier suite | Explanation preferences | Exact Core rule-list approval and Job rule knowledge remain authoritative. |
 | Litigation Analyst | Explanation preferences | Matter handling, legal review and source provenance retain authority. |
 | VC Assistant | Explanation preferences | Scoring policy, public research permissions and company evidence remain unchanged. |
 | Drug Discovery Research Assistant | Explanation preferences | Native scientific pipeline and computational scores remain unchanged. |
@@ -41,7 +41,7 @@ supported source selection or setting answer may draft only declared fields.
 Paths and credentials stay in dedicated controls. Defaults and examples are not
 confirmed answers. The app owns saving and launch; after its final required
 answer, prompts must not introduce another Save or Start confirmation. Domain
-review gates, such as the exact Code verifier rules and GTM email approvals,
+review gates, such as the exact Software verifier suite rules and GTM email approvals,
 remain separate and authoritative.
 
 Status replies distinguish preparation, observed progress, pending decisions and
@@ -68,7 +68,7 @@ declarations with the existing SDK projection to prevent hidden settings or
 changed sample paths; normal configuration and startup behavior are retained.
 Their sample cards name the actual example, explain what it demonstrates and
 describe the expected handoff without presenting it as a completed result.
-Code verifier and Architecture Advisor also declare explicit sample profiles
+Software verifier suite and Architecture Advisor also declare explicit sample profiles
 that select their bundled source folders. Own-data setup still starts empty.
 Their usual review and approval steps apply to both sources.
 
@@ -100,7 +100,7 @@ explicit.
 | Computer Use (local) | Give a Mac task; optional instructions and native screen/input permissions use their existing controls. No synthetic desktop. | Observed result against the task, action audit and any unfinished or uncertain action. |
 | Procurement Manager | Choose the existing fictional offline quote sample or a real purchasing brief. | Comparable known costs, requirements, missing terms and assumptions; no supplier contact or order. |
 | Architecture Advisor | Start with the bundled payment project or choose an authorized local folder. | Priority finding, affected components, source support, counterevidence and proposed engineering validation. |
-| Code verifier | Start with the bundled task app or choose source/docs and rule source. Both paths ask for approval of the exact rules. | Pass/Fail/Unknown coverage, exact approved rule, evidence and an engineering check. |
+| Software verifier suite | Start with the bundled task app or choose source/docs and rule source. Both paths ask for approval of the exact rules. | Pass/Fail/Unknown coverage, exact approved rule, evidence and an engineering check. |
 | Litigation Analyst | Choose the public synthetic EMC-2 download or authorized matter sources. | Draft support and counterevidence, chronology, partial coverage and a counsel-review question. |
 | VC Assistant | Keep the synthetic startup packets or configure approved company folders. | Dated claims, method assumptions or disagreement, missing diligence and a human review question. |
 | Drug Discovery Research Assistant | Review BACE1 and synthetic seed inputs or approved targets and research profile. | Cycle, candidate identity, actual ranking basis, stage coverage and missing scientific validation. |

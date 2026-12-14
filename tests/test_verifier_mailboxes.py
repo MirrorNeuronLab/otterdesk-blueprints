@@ -8,8 +8,8 @@ from mn_blueprint_blocks.context import BlockContext
 from mn_sdk.blueprints import compile_blueprint, read_blueprint
 from mn_sdk_common.committed_artifacts import CommittedJsonStore
 from mn_verification_checks_skill import make_plan
-from software_verifier_suite.payloads.domain import delegation, specialist_workflow
-from functional_verifier.payloads.domain import review
+from software_verifier_suite.reference.domain import delegation, specialist_workflow
+from functional_verifier.reference.domain import review
 from pathlib import Path
 from contextlib import nullcontext
 from unittest.mock import Mock
@@ -227,8 +227,8 @@ def test_all_four_specialists_publish_a_single_evidence_report(mailbox_office, t
     import importlib
     from test_code_verifier import Model, phase_inputs
     from mn_sdk.blueprints import resolve_config
-    from software_verifier_suite.payloads.domain.aspects import CATEGORIES
-    from software_verifier_suite.payloads.domain import intake, rules, rule_review, verification, reporting
+    from software_verifier_suite.reference.domain.aspects import CATEGORIES
+    from software_verifier_suite.reference.domain import intake, rules, rule_review, verification, reporting
 
     package = read_blueprint(ROOT / "software_verifier_suite")
     sample = package.extension("mn.ui")["setup_guide"]["sample"]["values"]
@@ -291,7 +291,7 @@ def test_all_four_specialists_publish_a_single_evidence_report(mailbox_office, t
     for role, category in CATEGORIES.items():
         peer = block(role, role + "-dispatch")
         peer.environment["MN_MAILBOX_ASSIGNMENT_ID"] = admission["delegated"][role]["id"]
-        handler = importlib.import_module(role + "_verifier.payloads.domain.review")
+        handler = importlib.import_module(role + "_verifier.reference.domain.review")
         packet = handler.capture(peer, {})
         result = handler.inspect(peer, {"previous": packet})["data"]["final_artifact"]
         assert result["aspect"]["cases"] and all(r["category"] == category for r in result["aspect"]["cases"])

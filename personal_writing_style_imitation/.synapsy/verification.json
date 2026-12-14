@@ -1,0 +1,170 @@
+{
+  "blueprint": "/Users/homer/Projects/otterdesk-blueprints/personal_writing_style_imitation",
+  "checks": {
+    "blocks": "completed against selected SDK catalog",
+    "dependencies": "completed against selected catalogs",
+    "execution": "completed against frozen SDK defaults and selected agent templates",
+    "live_runtime": "not run: models, services, devices and domain correctness require live qualification",
+    "payload_execution": "not run: static inspection never imports or executes blueprint code",
+    "schemas": "completed: all readable role documents inspected",
+    "sdk_compile": "passed; no runtime submission performed",
+    "source": "completed: AST, file references, and credential patterns",
+    "topology": "completed"
+  },
+  "files": [
+    ".gitignore",
+    ".python-version",
+    "LICENSE.md",
+    "README.md",
+    "SPEC.md",
+    "TERM.md",
+    "config/default.json",
+    "contracts.json",
+    "dependencies.json",
+    "examples/draft-pair.schema.json",
+    "execution.json",
+    "extensions/blocks.json",
+    "extensions/context.json",
+    "extensions/mcp.json",
+    "extensions/product.json",
+    "extensions/rag.json",
+    "extensions/response.json",
+    "knowledge/user_manual.md",
+    "manifest.json",
+    "payloads/domain/__init__.py",
+    "payloads/domain/cli.py",
+    "payloads/domain/corpus.py",
+    "payloads/domain/evaluation.py",
+    "payloads/domain/gemma.py",
+    "payloads/domain/host_operation.py",
+    "payloads/domain/prompts.py",
+    "payloads/domain/store.py",
+    "payloads/domain/training.py",
+    "payloads/domain/writing.py",
+    "tests/test_writing_style.py",
+    "workflow.json",
+    "writing_style.py"
+  ],
+  "findings": [
+    {
+      "category": "dependencies",
+      "code": "dependency.range",
+      "fix": "",
+      "line": null,
+      "message": "mirrorneuron-python-sdk uses a release range; exact pins improve reproducibility",
+      "path": "dependencies.json",
+      "pointer": "/packages/0/version",
+      "severity": "info"
+    },
+    {
+      "category": "dependencies",
+      "code": "dependency.range",
+      "fix": "",
+      "line": null,
+      "message": "mn-python-sdk-common uses a release range; exact pins improve reproducibility",
+      "path": "dependencies.json",
+      "pointer": "/packages/1/version",
+      "severity": "info"
+    },
+    {
+      "category": "dependencies",
+      "code": "dependency.range",
+      "fix": "",
+      "line": null,
+      "message": "mn-blueprint-blocks uses a release range; exact pins improve reproducibility",
+      "path": "dependencies.json",
+      "pointer": "/packages/2/version",
+      "severity": "info"
+    },
+    {
+      "category": "dependencies",
+      "code": "dependency.range",
+      "fix": "",
+      "line": null,
+      "message": "mn-python-sdk-mcp uses a release range; exact pins improve reproducibility",
+      "path": "dependencies.json",
+      "pointer": "/packages/3/version",
+      "severity": "info"
+    },
+    {
+      "category": "dependencies",
+      "code": "dependency.range",
+      "fix": "",
+      "line": null,
+      "message": "mn-python-sdk-job-response uses a release range; exact pins improve reproducibility",
+      "path": "dependencies.json",
+      "pointer": "/packages/4/version",
+      "severity": "info"
+    },
+    {
+      "category": "dependencies",
+      "code": "dependency.range",
+      "fix": "",
+      "line": null,
+      "message": "mn-python-sdk-rag uses a release range; exact pins improve reproducibility",
+      "path": "dependencies.json",
+      "pointer": "/packages/5/version",
+      "severity": "info"
+    },
+    {
+      "category": "dependencies",
+      "code": "dependency.range",
+      "fix": "",
+      "line": null,
+      "message": "mirrorneuron-docs-to-markdown-skill uses a release range; exact pins improve reproducibility",
+      "path": "dependencies.json",
+      "pointer": "/skills/0/version",
+      "severity": "info"
+    },
+    {
+      "category": "dependencies",
+      "code": "dependency.range",
+      "fix": "",
+      "line": null,
+      "message": "mn-worker-python-host-agent uses a release range; exact pins improve reproducibility",
+      "path": "dependencies.json",
+      "pointer": "/agents/0/version",
+      "severity": "info"
+    },
+    {
+      "category": "security",
+      "code": "security.execution",
+      "fix": "Use the runtime's declared sandbox and bounded execution contracts",
+      "line": 144,
+      "message": "Dynamic code or shell execution needs worker isolation and review",
+      "path": "payloads/domain/training.py",
+      "pointer": "",
+      "severity": "warning"
+    }
+  ],
+  "metrics": {
+    "block_instances": 1,
+    "catalog_fingerprint": "99d52e157ad21c130a1d2300223ceba80c4fc9ff26ef3a1ca3249c6ec46a08d5",
+    "compiled_fingerprint": "ef6ccfb649139a4365341dab93d27b22497e6f37107ae1d23a57eb2e5417f517",
+    "declared_dependencies": 8,
+    "entry_steps": [
+      "generate_writing"
+    ],
+    "files": 32,
+    "logical_steps": 1,
+    "name_characters": 32,
+    "output_artifacts": 1,
+    "physical_nodes": 0,
+    "python_files": 12,
+    "python_lines": 1642,
+    "schema_fingerprint": "88346866ff596e0b244bae65c3f661d16a0934c5209446f204f6ff6f256108dc",
+    "tagline_characters": 46,
+    "tagline_limit": 80,
+    "terminal_steps": [
+      "generate_writing"
+    ]
+  },
+  "report_version": "synapsy.verify.v1",
+  "schema_source": "/Users/homer/Projects/mirror-neuron-set/mn-python-sdk/mn_sdk/blueprints/schemas",
+  "summary": {
+    "error": 0,
+    "info": 8,
+    "warning": 1
+  },
+  "valid": true
+}

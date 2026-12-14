@@ -1,0 +1,445 @@
+{
+  "non_substantive_source_statuses": [
+    "blocked",
+    "budget_exhausted",
+    "configured_reference",
+    "disabled",
+    "error",
+    "failed",
+    "mocked",
+    "planned",
+    "skill_unavailable",
+    "warning"
+  ],
+  "profile_domains": [
+    "linkedin.com",
+    "crunchbase.com",
+    "x.com",
+    "twitter.com",
+    "angellist.com",
+    "wellfound.com"
+  ],
+  "app_store_domains": [
+    "apps.apple.com",
+    "play.google.com",
+    "chromewebstore.google.com"
+  ],
+  "package_domains": [
+    "npmjs.com",
+    "pypi.org",
+    "rubygems.org",
+    "crates.io",
+    "packagist.org"
+  ],
+  "fund_profile_weights": {
+    "seed_saas": {
+      "team": 0.2,
+      "market": 0.15,
+      "product": 0.15,
+      "traction": 0.25,
+      "moat": 0.1,
+      "financial": 0.05,
+      "risk": 0.1
+    },
+    "deeptech": {
+      "team": 0.2,
+      "market": 0.15,
+      "product": 0.2,
+      "traction": 0.15,
+      "moat": 0.15,
+      "financial": 0.05,
+      "risk": 0.1
+    },
+    "generalist": {
+      "team": 0.2,
+      "market": 0.15,
+      "product": 0.15,
+      "traction": 0.25,
+      "moat": 0.1,
+      "financial": 0.05,
+      "risk": 0.1
+    }
+  },
+  "claim_extraction_specs": [
+    {
+      "claim_type": "team.founder_background",
+      "terms": [
+        "founder",
+        "cofounder",
+        "team",
+        "advisor",
+        "operator"
+      ],
+      "importance": 80,
+      "motion": 0.55,
+      "required": [
+        "founder resume",
+        "public founder profile",
+        "reference call"
+      ]
+    },
+    {
+      "claim_type": "team.domain_expertise",
+      "terms": [
+        "domain expert",
+        "industry experience",
+        "ex-",
+        "operator",
+        "engineer"
+      ],
+      "importance": 75,
+      "motion": 0.6,
+      "required": [
+        "public work history",
+        "domain references",
+        "prior outcomes"
+      ]
+    },
+    {
+      "claim_type": "product.prototype",
+      "terms": [
+        "prototype",
+        "mvp",
+        "working",
+        "demo",
+        "launched",
+        "product"
+      ],
+      "importance": 85,
+      "motion": 0.65,
+      "required": [
+        "demo",
+        "usage logs",
+        "technical review"
+      ]
+    },
+    {
+      "claim_type": "product.technical_depth",
+      "terms": [
+        "api",
+        "sdk",
+        "model",
+        "infrastructure",
+        "hardware",
+        "platform",
+        "technology"
+      ],
+      "importance": 70,
+      "motion": 0.5,
+      "required": [
+        "architecture review",
+        "repository or docs",
+        "technical diligence"
+      ]
+    },
+    {
+      "claim_type": "market.buyer_segment",
+      "terms": [
+        "buyer",
+        "customer segment",
+        "enterprise",
+        "smb",
+        "vertical",
+        "market"
+      ],
+      "importance": 70,
+      "motion": 0.4,
+      "required": [
+        "ICP notes",
+        "customer discovery calls",
+        "pipeline segmentation"
+      ]
+    },
+    {
+      "claim_type": "market.size",
+      "terms": [
+        "tam",
+        "sam",
+        "market size",
+        "large market",
+        "industry"
+      ],
+      "importance": 70,
+      "motion": 0.35,
+      "required": [
+        "market model",
+        "credible industry source",
+        "bottom-up TAM"
+      ]
+    },
+    {
+      "claim_type": "traction.pilots",
+      "terms": [
+        "pilot",
+        "pilots",
+        "trial",
+        "poc"
+      ],
+      "importance": 85,
+      "motion": 0.7,
+      "required": [
+        "pilot agreement",
+        "active pilot status",
+        "conversion plan"
+      ]
+    },
+    {
+      "claim_type": "traction.paid_customers",
+      "terms": [
+        "paid customer",
+        "paying customer",
+        "customer",
+        "contract"
+      ],
+      "importance": 95,
+      "motion": 0.8,
+      "required": [
+        "customer contract",
+        "invoice",
+        "customer reference"
+      ]
+    },
+    {
+      "claim_type": "traction.revenue.arr",
+      "terms": [
+        "arr",
+        "revenue",
+        "mrr",
+        "sales"
+      ],
+      "importance": 95,
+      "motion": 0.85,
+      "required": [
+        "customer contract",
+        "invoice",
+        "bank deposit",
+        "ARR spreadsheet",
+        "customer reference"
+      ]
+    },
+    {
+      "claim_type": "traction.retention",
+      "terms": [
+        "retention",
+        "renewal",
+        "churn",
+        "usage"
+      ],
+      "importance": 85,
+      "motion": 0.65,
+      "required": [
+        "cohort data",
+        "renewal records",
+        "usage export"
+      ]
+    },
+    {
+      "claim_type": "traction.pipeline",
+      "terms": [
+        "pipeline",
+        "qualified lead",
+        "sales cycle",
+        "opportunity"
+      ],
+      "importance": 75,
+      "motion": 0.45,
+      "required": [
+        "CRM export",
+        "stage definitions",
+        "conversion history"
+      ]
+    },
+    {
+      "claim_type": "moat.ip",
+      "terms": [
+        "patent",
+        "ip",
+        "proprietary",
+        "trade secret"
+      ],
+      "importance": 70,
+      "motion": 0.45,
+      "required": [
+        "patent filing",
+        "IP assignment",
+        "technical novelty review"
+      ]
+    },
+    {
+      "claim_type": "moat.data",
+      "terms": [
+        "dataset",
+        "data moat",
+        "proprietary data",
+        "exclusive data"
+      ],
+      "importance": 65,
+      "motion": 0.45,
+      "required": [
+        "data rights",
+        "data provenance",
+        "customer data permissions"
+      ]
+    },
+    {
+      "claim_type": "moat.distribution",
+      "terms": [
+        "partner",
+        "partnership",
+        "distribution",
+        "channel"
+      ],
+      "importance": 75,
+      "motion": 0.55,
+      "required": [
+        "partner agreement",
+        "channel metrics",
+        "co-sell evidence"
+      ]
+    },
+    {
+      "claim_type": "finance.round_terms",
+      "terms": [
+        "round",
+        "seed",
+        "pre-seed",
+        "valuation",
+        "raise",
+        "funding"
+      ],
+      "importance": 65,
+      "motion": 0.2,
+      "required": [
+        "term sheet",
+        "cap table",
+        "financing docs"
+      ]
+    },
+    {
+      "claim_type": "finance.burn",
+      "terms": [
+        "burn",
+        "monthly spend",
+        "opex"
+      ],
+      "importance": 70,
+      "motion": -0.35,
+      "required": [
+        "bank statements",
+        "budget",
+        "payroll export"
+      ]
+    },
+    {
+      "claim_type": "finance.runway",
+      "terms": [
+        "runway",
+        "cash runway",
+        "cash balance"
+      ],
+      "importance": 70,
+      "motion": 0.3,
+      "required": [
+        "cash balance",
+        "forecast",
+        "bank statements"
+      ]
+    },
+    {
+      "claim_type": "risk.competition",
+      "terms": [
+        "competition",
+        "competitor",
+        "crowded",
+        "incumbent"
+      ],
+      "importance": 80,
+      "motion": -0.5,
+      "required": [
+        "competitor map",
+        "win/loss notes",
+        "differentiation proof"
+      ]
+    },
+    {
+      "claim_type": "risk.sales_cycle",
+      "terms": [
+        "sales cycle",
+        "long sales",
+        "procurement",
+        "enterprise sales"
+      ],
+      "importance": 75,
+      "motion": -0.55,
+      "required": [
+        "sales cycle history",
+        "pipeline aging",
+        "procurement plan"
+      ]
+    },
+    {
+      "claim_type": "risk.manufacturing",
+      "terms": [
+        "manufacturing",
+        "supply chain",
+        "hardware cost",
+        "bom"
+      ],
+      "importance": 75,
+      "motion": -0.6,
+      "required": [
+        "BOM",
+        "supplier quote",
+        "manufacturing plan"
+      ]
+    },
+    {
+      "claim_type": "risk.regulatory",
+      "terms": [
+        "regulatory",
+        "compliance",
+        "hipaa",
+        "gdpr",
+        "soc 2",
+        "security"
+      ],
+      "importance": 75,
+      "motion": -0.5,
+      "required": [
+        "compliance scope",
+        "attestation",
+        "security review"
+      ]
+    }
+  ],
+  "scorers": {
+    "berkus_scorer": "berkus_method",
+    "scorecard_bill_payne_scorer": "scorecard_bill_payne_method",
+    "risk_factor_summation_scorer": "risk_factor_summation_method",
+    "venture_capital_method_scorer": "venture_capital_method",
+    "first_chicago_scorer": "first_chicago_method",
+    "comparables_market_multiple_scorer": "comparables_market_multiple_method",
+    "cost_to_duplicate_scorer": "cost_to_duplicate_method"
+  },
+  "researchers": [
+    "company_identity_researcher",
+    "funding_researcher",
+    "market_comp_researcher",
+    "traction_verifier",
+    "rendered_page_researcher"
+  ],
+  "steps": [
+    "detect_packet_changes",
+    "assemble_company_packets",
+    "extract_document_evidence",
+    "normalize_company_claims",
+    "plan_public_research",
+    "collect_public_research",
+    "reconcile_research_evidence",
+    "compute_valuation_scores",
+    "calculate_valuation_scores",
+    "audit_valuation_analysis",
+    "write_company_reports",
+    "publish_batch_summary"
+  ]
+}

@@ -1,0 +1,173 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/execution.schema.json",
+  "type": "batch",
+  "mode": "compiled",
+  "job_name": "mac-security-investigator-wasm",
+  "runtime": {
+    "placement": {
+      "must_run_local": true
+    }
+  },
+  "requirements": {
+    "os": "darwin",
+    "cpu": {
+      "min_cores": 1
+    },
+    "memory": {
+      "min_gb": 1
+    },
+    "disk": {
+      "min_gb": 1
+    },
+    "gpu": {
+      "min_count": 0
+    }
+  },
+  "agents": {
+    "registry": {
+      "evidence_observer": {
+        "role": "Observe the granted Mac security log scope",
+        "wit": "capture-evidence"
+      },
+      "history_reconciler": {
+        "role": "Reconcile immutable evidence history",
+        "wit": "reconcile"
+      },
+      "security_assessor": {
+        "role": "Assess the live observation",
+        "wit": "investigate"
+      },
+      "report_publisher": {
+        "role": "Publish the security report",
+        "wit": "publish-review"
+      }
+    }
+  },
+  "workers": {
+    "by_step": {
+      "capture_mac_evidence": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/mac-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.read",
+            "artifacts.commit-json",
+            "skill.macos-logs.observe"
+          ],
+          "wit_skills": [
+            "macos_logs_skill",
+            "temporal_graph_skill",
+            "web_report_skill",
+            "mn_sdk_workflow_context"
+          ],
+          "timeout_seconds": 300,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          }
+        }
+      },
+      "reconcile_evidence_history": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/mac-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.import-block",
+            "artifacts.read",
+            "artifacts.commit-json",
+            "skill.temporal-graph.ingest-scan"
+          ],
+          "wit_skills": [
+            "macos_logs_skill",
+            "temporal_graph_skill",
+            "web_report_skill",
+            "mn_sdk_workflow_context"
+          ],
+          "timeout_seconds": 300,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          }
+        }
+      },
+      "investigate_temporal_behavior": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/mac-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.import-block",
+            "artifacts.read",
+            "artifacts.commit-json",
+            "artifacts.commit",
+            "skill.temporal-graph.assertions",
+            "skill.workflow-context.index-document"
+          ],
+          "wit_skills": [
+            "macos_logs_skill",
+            "temporal_graph_skill",
+            "web_report_skill",
+            "mn_sdk_workflow_context"
+          ],
+          "timeout_seconds": 300,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          },
+          "wasm_config_fields": {
+            "text_memory_enabled": [
+              "text_memory",
+              "enabled"
+            ],
+            "offline": [
+              "offline"
+            ]
+          }
+        }
+      },
+      "publish_security_review": {
+        "uses": "mn-motifs.worker_wasmtime@1",
+        "with": {
+          "stereotype": [
+            "component_worker"
+          ],
+          "wasm_component": "wasm/mac-worker.wasm",
+          "wasm_capabilities": [
+            "artifacts.import-block",
+            "artifacts.read",
+            "artifacts.commit-json",
+            "artifacts.commit",
+            "artifacts.static-report",
+            "artifacts.publish",
+            "skill.web-report.render"
+          ],
+          "wit_skills": [
+            "macos_logs_skill",
+            "temporal_graph_skill",
+            "web_report_skill",
+            "mn_sdk_workflow_context"
+          ],
+          "timeout_seconds": 300,
+          "environment": {
+            "MN_JOB_DATA_ACCESS": "read_write"
+          }
+        }
+      }
+    }
+  },
+  "defaults": {
+    "worker": {
+      "uses": "mn-motifs.worker_wasmtime@1",
+      "with": {
+        "stereotype": [
+          "component_worker"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/extensions/product.schema.json",
+  "category": "Other",
+  "product": {
+    "agent_role": "Private writing assistant",
+    "how_it_works": "Loads the writer’s versioned LoRA adapter on the GPU host and enforces the configured word limit.",
+    "input": "A request prepared with the local writing-style CLI.",
+    "output": "Locally saved writing and a Job receipt."
+  }
+}

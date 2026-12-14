@@ -1,0 +1,59 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/execution.schema.json",
+  "agents": {
+    "registry": {}
+  },
+  "defaults": {
+    "worker": {
+      "uses": "mn-agents.worker.python_host@1",
+      "with": {
+        "pass_env": [
+          "CUDA_VISIBLE_DEVICES",
+          "HF_HOME",
+          "HF_HUB_CACHE"
+        ],
+        "stereotype": [
+          "blueprint_host_worker",
+          "internal_write_worker"
+        ],
+        "timeout_seconds": 900,
+        "upload_as": "domain",
+        "upload_path": "domain",
+        "upload_paths": [
+          {
+            "source": "domain",
+            "target": "domain"
+          }
+        ]
+      }
+    }
+  },
+  "job_name": "personal-writing-style-imitation",
+  "mode": "compiled",
+  "requirements": {
+    "cpu": {
+      "min_cores": 1
+    },
+    "disk": {
+      "min_gb": 32
+    },
+    "gpu": {
+      "driver": "cuda",
+      "enforcement": "hard",
+      "memory_operator": ">=",
+      "min_count": 1,
+      "min_memory_mb": 65536,
+      "vendor": "nvidia"
+    },
+    "memory": {
+      "min_gb": 16
+    },
+    "os": "linux"
+  },
+  "runtime": {
+    "placement": {
+      "must_run_local": true
+    }
+  },
+  "type": "batch"
+}
