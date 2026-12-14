@@ -62,8 +62,10 @@ When the production runtime is ready, run the release script from clean
 ./scripts/sync-development-to-main.sh
 ```
 
-The script fast-forwards local `main` and `origin/main` in each submodule before
-updating the catalog. If a push fails, resolve the Git error and rerun the script.
+The script fast-forwards `origin/main` in each submodule before updating the
+catalog. It also fast-forwards local `main` when that branch is not checked out
+in another worktree; occupied branches and their worktrees stay unchanged.
+If a push fails, resolve the Git error and rerun the script.
 
 Submodule download URLs use public HTTPS so catalog consumers need no SSH keys.
 This development checkout uses SSH origins for the separate repositories.

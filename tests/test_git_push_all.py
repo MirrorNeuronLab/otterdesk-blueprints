@@ -216,6 +216,57 @@ def test_promotes_nested_submodules_before_the_catalog(catalog, git_env):
     assert promote(parent, git_env).returncode == 0
 
 
+@pytest.mark.parametrize("target", ["catalog", "blueprint"])
+@pytest.mark.parametrize("worktree_state", ["clean", "dirty", "diverged", "missing"])
+def test_promotion_preserves_main_in_other_worktrees(
+    catalog, git_env, target, worktree_state,
+):
+    parent, parent_remote, child, child_remote = catalog
+    (child / "README.md").write_text("Reviewed child change\n")
+    git(child, "commit", "-am", "Review child changes", env=git_env)
+    git(parent, "commit", "-am", "Pin blueprint for release", env=git_env)
+    checkout = parent if target == "catalog" else child
+    worktree = parent.parent / "occupied main worktree"
+    git(checkout, "worktree", "add", str(worktree), "main", env=git_env)
+    if worktree_state in {"dirty", "diverged"}:
+        (worktree / "README.md").write_text("Independent work on main\n")
+        git(worktree, "add", "README.md", env=git_env)
+        if worktree_state == "diverged":
+            git(worktree, "commit", "-m", "Independent main commit", env=git_env)
+        else:
+            (worktree / "untracked.txt").write_text("Keep this too\n")
+    original_main = git(checkout, "rev-parse", "main", env=git_env)
+    original_status = git(worktree, "status", "--porcelain", env=git_env)
+    original_content = (worktree / "README.md").read_bytes()
+    if worktree_state == "missing":
+        shutil.rmtree(worktree)
+
+    preview = promote(parent, git_env, "--dry-run")
+    assert preview.returncode == 0, preview.stderr
+    assert "Leaving local main unchanged" in preview.stdout
+    for path, remote in [(parent, parent_remote), (child, child_remote)]:
+        assert git(path, "rev-parse", "main", env=git_env) != git(path, "rev-parse", "HEAD", env=git_env)
+        assert git(remote, "rev-parse", "main", env=git_env) != git(path, "rev-parse", "HEAD", env=git_env)
+
+    result = promote(parent, git_env)
+    assert result.returncode == 0, result.stderr
+    for path, remote in [(parent, parent_remote), (child, child_remote)]:
+        head = git(path, "rev-parse", "HEAD", env=git_env)
+        assert git(remote, "rev-parse", "main", env=git_env) == head
+        assert git(path, "branch", "--show-current", env=git_env) == "development"
+        assert git(path, "status", "--porcelain", env=git_env) == ""
+        expected_main = original_main if path == checkout else head
+        assert git(path, "rev-parse", "main", env=git_env) == expected_main
+    if worktree_state == "missing":
+        assert not worktree.exists()
+    else:
+        assert git(worktree, "branch", "--show-current", env=git_env) == "main"
+        assert git(worktree, "status", "--porcelain", env=git_env) == original_status
+        assert (worktree / "README.md").read_bytes() == original_content
+        if worktree_state == "dirty":
+            assert (worktree / "untracked.txt").read_text() == "Keep this too\n"
+
+
 @pytest.mark.parametrize("commit_child", [False, True])
 def test_promotion_rejects_dirty_or_unpinned_changes(catalog, git_env, commit_child):
     parent, parent_remote, child, child_remote = catalog
