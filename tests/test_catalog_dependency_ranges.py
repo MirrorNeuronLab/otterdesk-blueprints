@@ -29,7 +29,7 @@ def requires_current_family(root, name):
         return root.name not in {"litigation_analyst", "software_architecture_advisor"}
     if name == "mirrorneuron-docs-to-markdown-skill":
         return root.name in {
-            "vc_assistant",
+            "vc_assistant_docker",
             "procurement_manager",
             "drug_discovery_research_assistant",
         }
@@ -224,4 +224,4 @@ def test_catalog_external_knowledge_profiles_match_the_installed_rag_provider(
                     compiled.manifest, config, env={}
                 ), root
         checked.append(root)
-    assert "vc_assistant" in {root.name for root in checked}
+    assert "vc_assistant_docker" in {root.name for root in checked}

@@ -25,7 +25,7 @@ COVERAGE = {
     "procurement_manager_wasm": "tests/test_procurement_manager_wasm.py",
     "mac_security_investigator_wasm": "tests/test_mac_security_investigator_wasm.py",
     "mac_security_investigator": "tests/test_mac_security_investigator.py",
-    "vc_assistant_wasm": "tests/test_vc_assistant_wasm.py",
+    "vc_assistant": "tests/test_vc_assistant_wasm.py",
 }
 
 
@@ -94,7 +94,11 @@ def main():
         fixture = sdk / "python/tests/integration/vc_workflow_wit.py"
         if not fixture.is_file():
             raise FileNotFoundError(f"The matching SDK checkout must supply {fixture}")
-        subprocess.run([sys.executable, "-B", fixture, "--catalog", CATALOG,
+        fixture_catalog = scratch / "sdk-fixture-catalog"
+        fixture_catalog.mkdir()
+        # This SDK fixture still looks up the Wasmtime package by its previous name.
+        (fixture_catalog / "vc_assistant_wasm").symlink_to(CATALOG / "vc_assistant", target_is_directory=True)
+        subprocess.run([sys.executable, "-B", fixture, "--catalog", fixture_catalog,
                         "--sdk", binary, "--skills", args.skills.resolve(), "--runner", runner],
                        cwd=CATALOG, env=env, check=True)
     print(f"Verified all {len(names)} indexed Rust blueprints.", flush=True)

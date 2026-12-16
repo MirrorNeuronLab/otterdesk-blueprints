@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 from mn_blueprint_blocks.context import BlockContext
 from mn_sdk_common.committed_artifacts import CommittedJsonStore
-from vc_assistant.domain_test_support import load_domain_test_surface
+from vc_assistant_docker.domain_test_support import load_domain_test_surface
 
 
 @pytest.fixture
 def modules(text_memory_transport):
-    surface = load_domain_test_surface(Path(__file__).resolve().parents[1] / 'vc_assistant')
+    surface = load_domain_test_surface(Path(__file__).resolve().parents[1] / 'vc_assistant_docker')
     return surface,importlib.import_module('domain.text_memory'),importlib.import_module('domain.runtime_observations'),importlib.import_module('domain.runtime_knowledge')
 
 

@@ -7,7 +7,7 @@ The local checkout contains 23 indexed blueprints. `index.json` is the catalog i
 | Blueprint | Work executed in Wasm | Workers or services needed for the complete workflow |
 | --- | --- | --- |
 | VC assistant | Company packet selection and all seven valuation formulas. Cost-to-Duplicate calls the separate scoring-framework component through WIT. | 21 Python workers use Docker or HostLocal for input capture, job checkpoints, research, model-backed actor reviews and reports. |
-| VC assistant (Wasmtime) | All 22 workers are Rust WASI commands. Eleven pinned WIT dependencies cover document conversion, research, evidence, scoring, reporting and shared SDK blocks. | The host supplies admitted files, job knowledge and watch state, model access and the configured native skill providers. See [the workflow and Rust source](../vc_assistant_wasm/README.md). |
+| VC assistant (Wasmtime) | All 22 workers are Rust WASI commands. Eleven pinned WIT dependencies cover document conversion, research, evidence, scoring, reporting and shared SDK blocks. | The host supplies admitted files, job knowledge and watch state, model access and the configured native skill providers. See [the workflow and Rust source](../vc_assistant/README.md). |
 | Procurement manager | A standalone Wasmtime step verifies the case evidence, evaluates the decimal decision policy and commits the result for review. | Eight Python workers use Docker or HostLocal for intake, retrieval, comparison, approval and publication. The default manifest retains its GPU placement. |
 | Mac security investigator | A standalone Wasmtime step reconciles immutable scan batches, calls the temporal-graph skill and pins the ledger revision used for reporting. | Three HostLocal workers on the submitting Mac handle capture, assessment and publication. The scoped Python skill writes SQLite. There is no Docker worker. |
 | General computer use | Each solver turn builds its allowed action schema in Wasm. Wasm also projects the saved answer and audit into the report. | Three Docker workers and a HostLocal Mac companion. The installed permission owner and the run's desktop lease gate actual observation and input. |
@@ -21,7 +21,7 @@ The local checkout contains 23 indexed blueprints. `index.json` is the catalog i
 The Mac investigator and both GTM packages have no Docker workers by default. The Python VC assistant, procurement manager and software architecture advisor also support Docker-free Python worker placement. From the root of a prepared blueprint checkout, select the local package and its driver with the updated SDK.
 
 ```sh
-mn blueprint run ./vc_assistant --set skill_runtime.driver=host_local
+mn blueprint run ./vc_assistant_docker --set skill_runtime.driver=host_local
 ```
 
 The Python VC assistant, procurement manager and software architecture advisor keep `docker_worker` as the default for existing deployments. HostLocal installs the declared Python packages in a prepared worker environment. The browser, graph, OCR, model and OpenShell services retain their own installation and resource requirements. General computer use retains its isolated Docker solver because its Mac permission owner verifies the container identity.

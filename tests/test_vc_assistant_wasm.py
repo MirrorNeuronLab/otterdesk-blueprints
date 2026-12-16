@@ -13,7 +13,7 @@ from wit_workflow_fixture import invoke_phase
 from workspace_paths import companion_workspace
 
 
-ROOT = Path(__file__).resolve().parents[1] / "vc_assistant_wasm"
+ROOT = Path(__file__).resolve().parents[1] / "vc_assistant"
 
 
 @pytest.fixture(scope="module")
@@ -70,7 +70,7 @@ def test_evidence_workers_have_independent_steps_and_artifact_handoffs(prepared_
 
 
 def test_wasmtime_valuation_matches_all_seven_methods_and_replays(tmp_path, monkeypatch, prepared_vc):
-    monkeypatch.syspath_prepend(str(ROOT.parent / "vc_assistant" / "payloads"))
+    monkeypatch.syspath_prepend(str(ROOT.parent / "vc_assistant_docker" / "payloads"))
     manifest, bundle = prepared_vc
     workers = [
         node["config"]

@@ -23,7 +23,7 @@ For a new co-worker, follow [How to create an OtterDesk blueprint](how_to_create
 
 ## Blueprint repositories
 
-Each blueprint submodule points to a public `MirrorNeuronLab` repository listed
+Each blueprint submodule points to a `MirrorNeuronLab` repository listed
 in `.gitmodules`. The catalog pins each submodule to a commit, including the two
 GTM packages. `index.json` controls which packages appear in the catalog.
 
@@ -67,7 +67,7 @@ catalog. It also fast-forwards local `main` when that branch is not checked out
 in another worktree; occupied branches and their worktrees stay unchanged.
 If a push fails, resolve the Git error and rerun the script.
 
-Submodule download URLs use public HTTPS so catalog consumers need no SSH keys.
+Submodule download URLs use HTTPS. The private VC Assistant repositories require GitHub credentials with repository access.
 This development checkout uses SSH origins for the separate repositories.
 MirrorNeuron's GitHub source loads submodules at their recorded commits, never
 the latest branch tip. Local development (`MN_BLUEPRINT_SOURCE=local` and
@@ -201,8 +201,8 @@ ordered taxonomy; each manifest references its category in `extensions/product.j
 | [`microduck_controller`](microduck_controller/README.md) | Physical AI | Lets an OtterDesk user control the live Microduck MuJoCo simulation in ordinary language through bounded MCP actions, deterministic ball navigation, and stoppable continuous free play. |
 | [`litigation_analyst`](litigation_analyst/README.md) | Business | Investigates legal-document folders with exact citations, bounded hypotheses, graph tools, and a draft audit trail. Defaults to public EMC2 sample data on Docker workers. |
 | [`financial_advisor`](financial_advisor/README.md) | Business | Reviews financial documents and prepares a grounded advisory packet. |
-| [`vc_assistant_wasm`](vc_assistant_wasm/README.md) | Business | Preferred VC screening blueprint. All 22 workers use Wasmtime and consume skills through WIT. |
-| [`vc_assistant`](vc_assistant/README.md) | Business | Docker compatibility variant for Python workers processing startup document packets. |
+| [`vc_assistant`](vc_assistant/README.md) | Business | Preferred VC screening blueprint. All 22 workers use Wasmtime and consume skills through WIT. |
+| [`vc_assistant_docker`](vc_assistant_docker/README.md) | Business | Docker compatibility variant for Python workers processing startup document packets. |
 | [`vc_assistant_no_docker`](vc_assistant_no_docker/README.md) | Business | Native Python compatibility variant for HostLocal installations. |
 
 ## Folder Contract
@@ -473,7 +473,7 @@ transitions. Blueprints retain their domain formulas, evidence qualifications,
 prompts, review authority and report content.
 
 At the original block migration, the offline catalog regression
-(`python -m pytest tests vc_assistant/tests -q`) passed **1,378 cases with 29 skips** at this source checkpoint. SDK CI passes
+(`python -m pytest tests vc_assistant_docker/tests -q`) passed **1,378 cases with 29 skips** at this source checkpoint. SDK CI passes
 3,571 cases at its existing coverage floor; the block gate passed 473 cases at
 its existing floor. Installed SDK dev34 / blocks dev33 / common dev30 test
 candidates previously exercised the retired four-worker CCTV graph. CCTV 6.0

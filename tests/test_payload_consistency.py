@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_sdk_llm_blueprints_do_not_depend_on_the_communication_skill():
     for blueprint_id in (
-        "vc_assistant",
+        "vc_assistant_docker",
         "research_assistant",
     ):
         manifest = blueprint_definition(
@@ -29,7 +29,7 @@ def test_sdk_llm_blueprints_do_not_depend_on_the_communication_skill():
         assert "mirrorneuron-litellm-communicate-skill" not in packages
 
     vc_manifest = blueprint_definition(
-        read_blueprint(ROOT / "vc_assistant" / "manifest.json")
+        read_blueprint(ROOT / "vc_assistant_docker" / "manifest.json")
     )
     vc_packages = {
         str(item.get("name") or "")
@@ -41,9 +41,9 @@ def test_sdk_llm_blueprints_do_not_depend_on_the_communication_skill():
 
 def test_vc_assistant_leaves_rag_and_ocr_model_specs_in_their_skills():
     forbidden_model_text = ("lightonocr", "jina-embeddings", "rag-embedding")
-    manifest_path = ROOT / "vc_assistant" / "manifest.json"
+    manifest_path = ROOT / "vc_assistant_docker" / "manifest.json"
     config_path = (
-        ROOT / "vc_assistant" / "config" / "default.json"
+        ROOT / "vc_assistant_docker" / "config" / "default.json"
     )
     manifest = blueprint_definition(read_blueprint(manifest_path))
     serialized = json.dumps(

@@ -63,8 +63,8 @@ def test_public_rag_config_rejects_retired_backends(backend, tmp_path):
 
 
 def test_vc_worker_installs_duckdb_through_rag_dependency():
-    requirements = (ROOT / "vc_assistant/payloads/requirements.txt").read_text()
-    dockerfile = (ROOT / "vc_assistant/payloads/docker_worker/Dockerfile").read_text()
+    requirements = (ROOT / "vc_assistant_docker/payloads/requirements.txt").read_text()
+    dockerfile = (ROOT / "vc_assistant_docker/payloads/docker_worker/Dockerfile").read_text()
     assert "pymilvus" not in requirements and "[milvus]" not in requirements
     assert "python3 -c 'import duckdb'" in dockerfile
 

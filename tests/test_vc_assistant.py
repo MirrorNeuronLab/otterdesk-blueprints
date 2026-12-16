@@ -22,7 +22,7 @@ from mn_sdk.blueprints import (
     resolve_config,
 )
 from mn_sdk.model_runtime import resolve_llm_environment
-from vc_assistant.domain_test_support import load_domain_test_surface
+from vc_assistant_docker.domain_test_support import load_domain_test_surface
 from workspace_paths import companion_workspace
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,7 +51,7 @@ for agent_name in (
     agent_src = WORKSPACE / "mn-agents" / agent_name / "src"
     if agent_src.exists():
         sys.path.insert(0, str(agent_src))
-BLUEPRINT_DIR = ROOT / "vc_assistant"
+BLUEPRINT_DIR = ROOT / "vc_assistant_docker"
 METHOD_IDS = {
     "berkus_method",
     "scorecard_bill_payne_method",
@@ -159,7 +159,7 @@ def _load_runner():
 def _run_vc_manifest_step(runner, step_id, *, inputs=None, config=None,
     runs_root=None, run_id=None, llm_client=None):
     from block_workflow_fixture import run_sample
-    return run_sample("vc_assistant", inputs=inputs, config=config,
+    return run_sample("vc_assistant_docker", inputs=inputs, config=config,
         runs_root=runs_root or os.environ.get("MN_RUNS_ROOT"),
         run_id=run_id or os.environ.get("MN_RUN_ID"), llm_client=llm_client,
         through_step=step_id)
@@ -167,7 +167,7 @@ def _run_vc_manifest_step(runner, step_id, *, inputs=None, config=None,
 
 def _run_vc_manifest_handlers(runner, **options):
     from block_workflow_fixture import run_sample
-    return run_sample("vc_assistant", **options)
+    return run_sample("vc_assistant_docker", **options)
 
 
 def _expand_source_manifest(source: dict) -> dict:
@@ -259,7 +259,7 @@ def test_manifest_runtime_nodes_carry_default_config_for_batch_sandbox(tmp_path,
         {"source": "prompts", "target": "prompts"},
         {
             "source": "examples/sample_inputs",
-            "target": "vc_assistant/examples/sample_inputs",
+            "target": "vc_assistant_docker/examples/sample_inputs",
         },
         {"source": "knowledge", "target": "knowledge"},
         {"source": "domain", "target": "domain"},
@@ -603,7 +603,7 @@ def test_vc_runner_resolves_config_from_docker_worker_attempt_root(
     config_path.write_text(
         json.dumps(
             {
-                "identity": {"blueprint_id": "vc_assistant"},
+                "identity": {"blueprint_id": "vc_assistant_docker"},
                 "inputs": {
                     "payload": {
                         "document_folder": "docs",
@@ -629,7 +629,7 @@ def test_vc_runner_resolves_config_from_docker_worker_attempt_root(
     assert default_config_path(script_path) == config_path
     assert resolve_blueprint_dir(script_path) == attempt_root
     assert (
-        load_runtime_config(script_path)["identity"]["blueprint_id"] == "vc_assistant"
+        load_runtime_config(script_path)["identity"]["blueprint_id"] == "vc_assistant_docker"
     )
 
 
@@ -641,7 +641,7 @@ def test_vc_runner_uses_embedded_config_when_default_file_is_not_mounted(
     script_path = attempt_root / "runtime" / "runtime.py"
     script_path.parent.mkdir(parents=True)
     embedded_config = {
-        "identity": {"blueprint_id": "vc_assistant"},
+        "identity": {"blueprint_id": "vc_assistant_docker"},
         "inputs": {
             "payload": {
                 "document_folder": "docs",
@@ -665,7 +665,7 @@ def test_vc_runner_uses_embedded_config_when_default_file_is_not_mounted(
     assert default_config_path(script_path) == attempt_root / "config" / "default.json"
     assert resolve_blueprint_dir(script_path) == attempt_root
     assert (
-        load_runtime_config(script_path)["identity"]["blueprint_id"] == "vc_assistant"
+        load_runtime_config(script_path)["identity"]["blueprint_id"] == "vc_assistant_docker"
     )
 
 
@@ -893,8 +893,8 @@ def test_actor_llm_init_failure_aborts_before_planning_checkpoint(tmp_path, monk
 
 
 def test_vc_assistant_is_daily_batch_folder_scan():
-    index = read_catalog(blueprint_path("vc_assistant").parent / "index.json")
-    entry = next(item for item in index if item["id"] == "vc_assistant")
+    index = read_catalog(blueprint_path("vc_assistant_docker").parent / "index.json")
+    entry = next(item for item in index if item["id"] == "vc_assistant_docker")
     manifest = blueprint_definition(
         read_blueprint(BLUEPRINT_DIR / "manifest.json")
     )
@@ -1549,7 +1549,7 @@ def test_vc_agents_are_llm_backed_and_selected_for_actor_reviews():
 @pytest.mark.parametrize(
     ("variant", "runner_module"),
     [
-        ("vc_assistant", "MirrorNeuron.Runner.DockerWorker"),
+        ("vc_assistant_docker", "MirrorNeuron.Runner.DockerWorker"),
         ("vc_assistant_no_docker", "MirrorNeuron.Runner.HostLocal"),
     ],
 )
@@ -1597,7 +1597,7 @@ def test_vc_compiled_steps_assign_explicit_reusable_agents(variant, runner_modul
 def test_vc_knowledge_excludes_stale_non_domain_terms():
     runner = _load_runner()
     playbook = (
-        blueprint_path("vc_assistant")
+        blueprint_path("vc_assistant_docker")
         / "payloads"
         / "knowledge"
         / "startup_research_playbook.md"
@@ -2294,7 +2294,7 @@ def test_actor_metadata_compaction_preserves_memory_and_retrieved_rag_bodies():
     memory = {'status': 'ready', 'evidence': [{'citation': 'm1', 'content': 'Unverified founder ARR 120000'}]}
     rag = {'status': 'ready', 'context': 'Only independently confirmed revenue supports this method.',
            'citations': [{'ref': 1}, {'ref': 2}, {'ref': 3}, {'ref': 4}]}
-    context = {'blueprint_id': 'vc_assistant', 'padding': 'metadata' * 1200,
+    context = {'blueprint_id': 'vc_assistant_docker', 'padding': 'metadata' * 1200,
                'runtime_memory': memory, 'rag_context': rag, 'state_summary': {'companies': ['example']}}
     _, prompt = build_actor_review_prompt(actor_id='research_planner', actor_spec={}, context=context,
                                          knowledge_rag={'enabled': True, 'required': True})
@@ -2330,8 +2330,8 @@ def test_vc_early_heuristic_filtering_writes_score_only_company_reports(
             ),
             "config": {
                 "namespace": "test_namespace",
-                "index_name": "idx:test_namespace:rag:vc_assistant",
-                "key_prefix": "test_namespace:rag:vc_assistant",
+                "index_name": "idx:test_namespace:rag:vc_assistant_docker",
+                "key_prefix": "test_namespace:rag:vc_assistant_docker",
                 "embedding_provider": "docker_model_runner",
                 "embedding_model": "fake-embedding-model",
                 "top_k": 5,
@@ -2340,7 +2340,7 @@ def test_vc_early_heuristic_filtering_writes_score_only_company_reports(
             "index_summary": {
                 "indexed_count": 3,
                 "deleted_count": 0,
-                "index_name": "idx:test_namespace:rag:vc_assistant",
+                "index_name": "idx:test_namespace:rag:vc_assistant_docker",
             },
             "warnings": [],
         }
@@ -2448,7 +2448,7 @@ def test_vc_early_heuristic_filtering_writes_score_only_company_reports(
     )
 
     artifact = result["final_artifact"]
-    assert result["blueprint_id"] == "vc_assistant"
+    assert result["blueprint_id"] == "vc_assistant_docker"
     assert artifact["type"] == "vc_early_heuristic_analysis_reports"
     assert artifact["report_only"] is True
     assert len(artifact["company_reports"]) == 2
@@ -3027,7 +3027,7 @@ def test_runtime_managed_output_folder_wins_over_configured_downloads(
 
     assert (
         resolve_output_folder(
-            payload, resolved_config, inputs={}, blueprint_id="vc_assistant"
+            payload, resolved_config, inputs={}, blueprint_id="vc_assistant_docker"
         )
         == runtime_output
     )
@@ -3047,7 +3047,7 @@ def test_explicit_output_folder_wins_for_local_direct_runs(monkeypatch, tmp_path
             payload,
             resolved_config,
             inputs={"output_folder": str(explicit_output)},
-            blueprint_id="vc_assistant",
+            blueprint_id="vc_assistant_docker",
         )
         == explicit_output
     )

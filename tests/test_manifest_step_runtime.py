@@ -152,12 +152,12 @@ def _run_handler_workflow(
             }
         )
         command = [sys.executable, "-m", "mn_sdk.step_runtime"]
-        if blueprint_id == "vc_assistant":
+        if blueprint_id == "vc_assistant_docker":
             # Offline owner transport shared across CLI workers. Core's actual
             # admission and durability transitions are tested in its own suite.
             setup = (
                 "import sys, runpy; sys.path.insert(0, " + repr(str(ROOT)) + "); "
-                "from vc_assistant.native_test_support import WorkflowBudgetOwner; "
+                "from vc_assistant_docker.native_test_support import WorkflowBudgetOwner; "
                 "import mn_sdk.integrations.run_budget as budgets; "
                 "owner = WorkflowBudgetOwner(" + repr(str(tmp_path / "workflow-budget.sqlite")) + "); "
                 "budgets._client_factory = lambda **options: owner; "
@@ -233,11 +233,11 @@ def _run_handler_workflow(
     ("blueprint_id", "inputs", "config"),
     [
         (
-            "vc_assistant",
+            "vc_assistant_docker",
             {
                 "document_folder": str(
                     ROOT
-                    / "vc_assistant"
+                    / "vc_assistant_docker"
                     / "examples"
                     / "sample_inputs"
                     / "aurora_ai"

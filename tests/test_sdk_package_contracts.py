@@ -83,7 +83,7 @@ def test_catalog_dependencies_use_gar_packages_and_keep_domain_skills(blueprint_
             assert record["type"] == "pip" and record["source"] == "gar"
             assert record["version"]
             assert not {"path", "format"} & record.keys()
-    compiled = native_manifest(root) if blueprint_id == "vc_assistant_wasm" else compile_blueprint(read_blueprint(root)).manifest
+    compiled = native_manifest(root) if blueprint_id == "vc_assistant" else compile_blueprint(read_blueprint(root)).manifest
     pip_packages = [p for p in dependencies["packages"] if p["type"] == "pip"]
     assert compiled.get("packages", []) == pip_packages
     if pip_packages:
@@ -127,7 +127,7 @@ def test_catalog_preparation_stages_the_correct_dependency_mode(
     from mn_sdk.components import installation
 
     root = ROOT / blueprint_id
-    if blueprint_id in VERIFIER_FAMILY | {"vc_assistant_wasm"}:
+    if blueprint_id in VERIFIER_FAMILY | {"vc_assistant"}:
         bundle = tmp_path / "bundle"
         compiled = native_manifest(root, bundle)
         pins = compiled["skill_dependencies"]
@@ -201,7 +201,7 @@ def test_catalog_preparation_stages_the_correct_dependency_mode(
         for key, value in payloads.items()
         if key.endswith("local-requirements.txt")
     )
-    if blueprint_id in {"vc_assistant", "procurement_manager", "research_assistant", "litigation_analyst"}:
+    if blueprint_id in {"vc_assistant_docker", "procurement_manager", "research_assistant", "litigation_analyst"}:
         retired = {"mirrorneuron-document-reading-skill", "mirrorneuron-llm-ocr-skill", "mirrorneuron-pdf-extract-skill"}
         assert all(name not in requirements for name in retired)
         assert not retired & {
@@ -280,7 +280,7 @@ def test_catalog_preparation_stages_the_correct_dependency_mode(
 @pytest.mark.parametrize("blueprint_id", BLUEPRINTS + ["gtm_planner", "gtm_executor"])
 def test_every_blueprint_opts_into_the_checked_authoring_boundary(blueprint_id):
     root = ROOT / blueprint_id
-    if blueprint_id == "vc_assistant_wasm":
+    if blueprint_id == "vc_assistant":
         assert json.loads((root / "manifest.json").read_bytes())["payload_api"] == "mn.blueprint.v1"
         assert native_manifest(root)
         return

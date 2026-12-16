@@ -22,7 +22,7 @@ def test_vc_intake_imports_and_reads_without_retired_document_packages(
         return original_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", current_packages_only)
-    monkeypatch.syspath_prepend(str(ROOT / "vc_assistant" / "payloads"))
+    monkeypatch.syspath_prepend(str(ROOT / "vc_assistant_docker" / "payloads"))
     intake = importlib.import_module("domain.intake")
     documents = importlib.import_module("mn_docs_to_markdown_skill")
     assert intake.shared_document_paths is documents.document_paths

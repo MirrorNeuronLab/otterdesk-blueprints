@@ -11,7 +11,7 @@ from mn_sdk.dependencies.wit import compose_wit_agents
 
 @pytest.mark.parametrize("name", [
     "general_computer_use", "gtm_executor", "gtm_planner", "litigation_analyst",
-    "mac_security_investigator", "procurement_manager", "software_architecture_advisor", "vc_assistant",
+    "mac_security_investigator", "procurement_manager", "software_architecture_advisor", "vc_assistant_docker",
     "software_verifier_suite", "functional_verifier", "compatibility_verifier", "reliability_verifier",
     "security_verifier",
 ])
@@ -33,7 +33,7 @@ def test_exported_blueprint_can_stage_its_complete_wasm_closure(name, tmp_path):
 
 
 @pytest.mark.parametrize("name,expected", [
-    ("vc_assistant", 21), ("procurement_manager", 8), ("litigation_analyst", 13),
+    ("vc_assistant_docker", 21), ("procurement_manager", 8), ("litigation_analyst", 13),
     ("software_architecture_advisor", 5),
 ])
 def test_native_and_docker_placements_keep_worker_contracts_and_wasm(name, expected):
@@ -68,7 +68,7 @@ def test_native_and_docker_placements_keep_worker_contracts_and_wasm(name, expec
 
 
 @pytest.mark.parametrize("name,interface,method,module,entry,values", [
-    ("vc_assistant", "company-packets", "build-queue", "packet_queue", "build_queue",
+    ("vc_assistant_docker", "company-packets", "build-queue", "packet_queue", "build_queue",
      {"packets": [["Example", "example", "digest", ["deck.txt"]]],
       "previous_state": {"companies": {"example": {"fingerprint": "digest"}}}, "force_reprocess": False}),
     ("software_architecture_advisor", "architecture-score", "assess", "architecture_score", "assess",
@@ -117,7 +117,7 @@ def test_submitted_policy_matches_python(tmp_path, monkeypatch, name, interface,
 
 def test_all_seven_valuation_methods_use_the_composed_skill(tmp_path, monkeypatch):
     pytest.importorskip("wasmtime.component")
-    root = Path(__file__).resolve().parents[1] / "vc_assistant"
+    root = Path(__file__).resolve().parents[1] / "vc_assistant_docker"
     monkeypatch.syspath_prepend(str(root / "payloads"))
     manifest = compile_blueprint(read_blueprint(root)).manifest
     payloads = {}

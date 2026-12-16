@@ -65,7 +65,7 @@ def test_every_catalog_blueprint_lowers_its_declared_workflow_into_the_core_dag(
 
 def test_migrated_vc_blueprint_compiles_step_local_redis_fork_join_graphs():
     manifest = _runtime_manifest(
-        ROOT / "vc_assistant" / "manifest.json"
+        ROOT / "vc_assistant_docker" / "manifest.json"
     )
     edges = manifest["agents"]["edges"]
 
@@ -91,7 +91,7 @@ def test_migrated_vc_blueprint_compiles_step_local_redis_fork_join_graphs():
 
 def test_vc_scorers_share_a_single_predecessor_and_do_not_depend_on_each_other():
     manifest = _runtime_manifest(
-        ROOT / "vc_assistant" / "manifest.json"
+        ROOT / "vc_assistant_docker" / "manifest.json"
     )
     edges = manifest["agents"]["edges"]
     scorer_ids = {

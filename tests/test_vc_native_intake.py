@@ -11,7 +11,7 @@ from mn_sdk.integrations.block_worker import run
 from mn_sdk_common.committed_artifacts import CommittedJsonStore
 from mn_sdk.step_runtime import StepContext
 
-ROOT = Path(__file__).resolve().parents[1] / "vc_assistant"
+ROOT = Path(__file__).resolve().parents[1] / "vc_assistant_docker"
 pytestmark = pytest.mark.usefixtures("workflow_budget_owner", "vc_entity_queue")
 
 

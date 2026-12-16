@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 
 CATALOG = Path(__file__).resolve().parents[1]
-BLUEPRINT = CATALOG / "vc_assistant_wasm"
+BLUEPRINT = CATALOG / "vc_assistant"
 TARGET = "wasm32-wasip3"
 FAMILIES = ("documents", "research", "reconciliation", "scoring", "reports")
 

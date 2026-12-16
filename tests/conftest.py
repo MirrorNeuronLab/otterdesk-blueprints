@@ -64,7 +64,7 @@ def isolated_payload_modules():
 
 @pytest.fixture
 def workflow_budget_owner(monkeypatch, tmp_path):
-    from vc_assistant.native_test_support import WorkflowBudgetOwner
+    from vc_assistant_docker.native_test_support import WorkflowBudgetOwner
     owner = WorkflowBudgetOwner(tmp_path / "workflow-budgets.sqlite")
     monkeypatch.setattr("mn_sdk.integrations.run_budget._client_factory", lambda **_options: owner)
     return owner
@@ -73,7 +73,7 @@ def workflow_budget_owner(monkeypatch, tmp_path):
 @pytest.fixture
 def vc_entity_queue(monkeypatch, tmp_path):
     """Bind the pinned queue motif the way DockerWorker preparation does."""
-    pin = json.loads((Path(__file__).resolve().parents[1] / "vc_assistant/dependencies.json").read_text())["motifs"][0]
+    pin = json.loads((Path(__file__).resolve().parents[1] / "vc_assistant_docker/dependencies.json").read_text())["motifs"][0]
     component = f"wasm/motifs/{pin['sha256']}.wasm"
     root = Path(__file__).resolve().parents[2]
     motifs = Path(os.environ.get("MN_MOTIFS_ROOT") or next(

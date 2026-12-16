@@ -54,3 +54,7 @@
 	path = web_lab_operator
 	url = https://github.com/MirrorNeuronLab/mn-blueprint-web_lab_operator.git
 	branch = main
+[submodule "vc_assistant_docker"]
+	path = vc_assistant_docker
+	url = https://github.com/MirrorNeuronLab/mn-blueprint-vc_assistant_docker.git
+	branch = main

@@ -99,7 +99,7 @@ def test_vc_actual_prompt_preserves_query_results_and_selected_external_passages
     state = vc_runtime_state(run_dir, [c["context"]["agent_id"] for c in captures])
     store = CommittedJsonStore(run_dir)
     rows = []
-    with payload("vc_assistant"):
+    with payload("vc_assistant_docker"):
         memory = importlib.import_module("domain.text_memory")
         review = importlib.import_module("domain.review")
         config = {
