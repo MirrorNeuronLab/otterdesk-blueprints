@@ -1,6 +1,7 @@
-//! Privacy-safe public queries, bounded browser research through WIT skills and the
-//! deterministic evidence checks (port of `domain/research.py`).
-use crate::mirror_neuron::skills::{public_research_orchestrator as research, web_browser};
+//! Privacy-safe public queries, bounded browser research through the agent-browser public
+//! skill and WIT skills, and the deterministic evidence checks (port of `domain/research.py`).
+use crate::agent_browser::{self, Browser};
+use crate::mirror_neuron::skills::public_research_orchestrator as research;
 use crate::py::{self, Obj, list, text, truthy};
 use crate::store;
 use regex::Regex;
@@ -178,6 +179,22 @@ fn evidence_records(result: &Value, query: &str, fallback_url: &str) -> anyhow::
     Ok(records)
 }
 
+/// One evidence record for a page agent-browser rendered.
+fn page_record(page: &agent_browser::Page, query: &str) -> Value {
+    let haystack = format!("{} {}", page.title, py::cut(&page.text, 4000)).to_lowercase();
+    let blocked = ["captcha", "login required", "access denied", "are you a robot", "blocked"]
+        .iter()
+        .any(|m| haystack.contains(m));
+    let status = if blocked { "blocked" } else if page.text.trim().is_empty() { "empty" } else { "observed" };
+    json!({
+        "source_ref": format!("web:{}", &py::sha256(&page.url)[..12]),
+        "url": page.url,
+        "title": if page.title.is_empty() { page.url.clone() } else { page.title.clone() },
+        "snippet": py::cut(&page.text, 1800), "status": status, "skill": agent_browser::SKILL,
+        "query": query, "retrieved_at": now_iso(), "warning": "",
+    })
+}
+
 /// Browse supplied leads first, then search only when the source gap remains.
 pub fn research_public_sources(
     queries: &[Value],
@@ -198,13 +215,14 @@ pub fn research_public_sources(
     let mut sources: Vec<Value> = vec![];
     let mut warnings: Vec<Value> = vec![];
     let label = "User-supplied public research lead";
+    let page_timeout = bounded(internet, "timeout_seconds", 12, 5, 120).max(30) as u64;
+    let max_chars = bounded(internet, "max_chars", 12000, 500, 200_000);
+    let mut browser = Browser::new(&py::sha256(&now_iso())[..16], page_timeout, max_chars);
     for url in py::unique(seed_urls.iter().cloned()).iter().take(max_seed_urls) {
         let url = text(url);
-        let collected = store::call(web_browser::browse, &json!({"url": url, "depth": "standard"}))
-            .and_then(|result| evidence_records(&result, label, &url));
-        match collected {
-            Ok(records) => sources.extend(records),
-            Err(error) => warnings.push(json!({"status": "failed", "skill": "web_browser_skill", "url": url,
+        match browser.fetch(&url) {
+            Ok(page) => sources.push(page_record(&page, label)),
+            Err(error) => warnings.push(json!({"status": "failed", "skill": agent_browser::SKILL, "url": url,
                                                "message": format!("{error:#}")})),
         }
     }

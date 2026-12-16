@@ -90,7 +90,8 @@ def test_catalog_dependencies_use_gar_packages_and_keep_domain_skills(blueprint_
         assert component_requirements(compiled)
     else:
         pins = [*dependencies["skills"], *dependencies["packages"]]
-        assert all(p["type"] == "wit" and p in compiled["skill_dependencies"] for p in pins)
+        # Public agent skills and the npm/pip tools they drive sit beside the WIT pins.
+        assert all(p["type"] in {"wit", "agent_skill", "npm"} and p in compiled["skill_dependencies"] for p in pins)
     if blueprint_id == "gtm_assistant":
         assert "mirrorneuron-email-delivery-skill" in {
             r["name"] for r in dependencies["skills"]

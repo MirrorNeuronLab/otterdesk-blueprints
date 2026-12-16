@@ -7,8 +7,8 @@ world procurement-worker {
     import mirror-neuron:run/model@1.0.0;
     import mirror-neuron:run/approvals@1.0.0;
     import mirror-neuron:sdk/source-files@1.0.0;
+    import mirror-neuron:sdk/agent-runner@1.0.0;
     import mirror-neuron:skills/docs-to-markdown@1.0.0;
-    import mirror-neuron:skills/web-browser@1.0.0;
     import mirror-neuron:skills/public-research-orchestrator@1.0.0;
     import mirror-neuron:skills/web-report@1.0.0;
 }

@@ -311,7 +311,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "mn-sdk-common"
-version = "0.1.1"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "serde",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "mn-sdk-worker"
-version = "0.1.1"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "mn-sdk-common",

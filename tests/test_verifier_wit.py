@@ -181,7 +181,6 @@ def test_rule_extraction_bounds_an_outage_and_retains_its_coverage(tmp_path):
 @pytest.mark.parametrize("changed_line", [False, True], ids=["bound", "unbound"])
 def test_native_worker_binds_recorded_test_inventory_to_captured_lines(tmp_path, changed_line):
     from block_workflow_fixture import run_sample
-    from mn_verification_checks_skill.contracts import snapshot_id
 
     src = tmp_path / "src"
     src.mkdir()
@@ -332,3 +331,9 @@ def test_coordinator_waits_for_published_report_before_dispatching_next_speciali
                          wasmtime_timeout=180)
     assert events == [(event, role) for role in roles for event in ("assignment", "published")]
     assert {v["status"] for v in outcome["final_artifact"]["specialists"].values()} == {"received"}
+
+
+def snapshot_id(files):
+    """The capture identity the code_search WIT skill computes (`identity`)."""
+    rows = "\n".join(f"{path}\0{sha256(text.encode()).hexdigest()}" for path, text in sorted(files.items()))
+    return sha256(rows.encode()).hexdigest()

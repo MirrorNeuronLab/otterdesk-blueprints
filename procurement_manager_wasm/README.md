@@ -30,9 +30,10 @@ The seven steps match the Python blueprint, `procurement_manager`:
 - `build_purchase_evidence` retrieves playbook and document context lexically.
 - `assess_procurement_case` evaluates a saved `procurement_case.json` with exact
   decimal arithmetic.
-- `compare_purchase_options` researches public sources (web-browser and
-  public-research-orchestrator skills), computes lifecycle cost, and reviews
-  risks.
+- `compare_purchase_options` researches public sources (the public
+  [agent-browser](https://github.com/vercel-labs/agent-browser) skill for
+  supplied links, and the public-research-orchestrator skill for searches),
+  computes lifecycle cost, and reviews risks.
 - `audit_purchase_recommendation` audits the recommendation.
 - `review_procurement_case` asks each required reviewer in the app through the
   host approvals import.
@@ -43,6 +44,21 @@ Each step is granted only the host imports and skills it uses (see
 `execution.json`). Skill components are pinned by SHA-256 in
 `dependencies.json`. The runtime downloads the pinned components the first time
 a run needs them, not at install time.
+
+agent-browser is a public Agent Skill, not a WIT component. `dependencies.json`
+pins its SKILL.md from GitHub (`agent_skill`, tag `v0.45.1`, locked to the
+commit at preparation) and its CLI from npm (`npm`, `0.45.1`). The
+`compare_purchase_options` step selects it with `agent_skills` and the
+`agent-skills.read` and `agent-skills.run` grants. The blueprint has no
+agent-browser code of its own: it links the SDK's generic agent runner
+(`mn_sdk_agent_runner`, `mirror-neuron:sdk/agent-runner`), gives it the goal for
+each page, and the step's model reads the skill's SKILL.md and chooses the
+`agent-browser` commands. The host runs only `agent-browser ...` argument
+vectors (the skill's `allowed-tools`), installs the locked npm package on first
+use without lifecycle scripts, and keeps the browser profile per co-worker. The
+first page also downloads agent-browser's browser build (`agent-browser
+install`). Page text in the evidence comes from the recorded `agent-browser
+read` output, not from the model's reply.
 
 Differences from the Python blueprint:
 
@@ -93,13 +109,12 @@ simulated decisions after the reviews resolve.
 ## Research and RAG
 
 Checked-in knowledge under `knowledge/` and usable local input documents are
-retrieved in an isolated per-run context. `web_browser_skill` opens safe public
-HTTP(S) links supplied in the request first. Concise queries derived only from
+retrieved in an isolated per-run context. agent-browser opens safe public
+HTTP(S) links supplied in the request first, in a session closed after each page. Concise queries derived only from
 sanitized purchase details run when those direct sources leave an evidence gap;
 page, query, source-count, response-size, and timeout budgets are explicit in
-`config/default.json`. Standard mode uses lightweight w3m extraction
-and automatically falls through to the policy-governed rendered browser when
-needed. Local/private URLs, credential-bearing URLs, raw documents, private
+`config/default.json`. Each page is rendered in Chrome and read as agent-readable
+text (`agent-browser read`), with at most 8 agent steps per page. Local/private URLs, credential-bearing URLs, raw documents, private
 financials, credentials, and contact details are never sent to public research.
 The workflow records blocked, login, robots, CAPTCHA, and transient-source
 warnings.

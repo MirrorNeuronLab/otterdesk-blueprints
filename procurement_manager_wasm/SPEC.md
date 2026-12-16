@@ -63,10 +63,14 @@ do not address streams or traverse workflow dependencies.
 Public research uses sanitized item, location, route, timing, and
 non-confidential constraint text only. Supplied links must use public HTTP(S),
 must not target local/private addresses, and must not contain credentials or
-sensitive query parameters. `web_browser_skill` standard mode owns the unified
-source path: it starts with lightweight text extraction and uses its
-policy-governed rendered browser only when needed for public JavaScript-heavy
-pages. Direct research leads are deduplicated and refreshed before concise
+sensitive query parameters. The public agent-browser skill
+(`vercel-labs/agent-browser`, pinned by tag and locked commit, CLI pinned on
+npm) renders each supplied link in a run-scoped session. The SDK skill agent
+(`mn_sdk_agent_runner`) lets the step's model choose agent-browser commands from
+the skill's SKILL.md, bounded to 8 steps per page; the host runs them through the
+`agent-skills` import. The evidence text is the recorded `agent-browser read`
+output and the reported final URL must pass the same public-link check; the link
+is re-checked before the browser sees it. Direct research leads are deduplicated and refreshed before concise
 gap-filling discovery queries. Source counts, query counts, page timeouts, total
 page work, response size, and per-host delay are explicitly bounded. Login
 walls, robots restrictions, CAPTCHAs, rate limits, and access

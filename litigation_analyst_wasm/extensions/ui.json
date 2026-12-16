@@ -1,0 +1,88 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/extensions/ui.schema.json",
+  "init_config_review": {
+    "required": false,
+    "fields": []
+  },
+  "setup_guide": {
+    "schema": "otterdesk.setup_guide.v1",
+    "introduction": "Try the bundled synthetic TX-104 matter to see draft findings alongside their sources. For your own matter, choose an authorized folder and the question you want the review to answer.",
+    "sample": {
+      "available": true,
+      "title": "TX-104 approval and reversal sample",
+      "description": "A small synthetic matter: a transfer request, a narrower written approval, a ledger posting and reversal, and one privileged note that is excluded from review.",
+      "expected_output": "Draft findings with exact quotes, evidence connected across emails and the ledger, a chronology, and the records counsel should obtain next.",
+      "values": {
+        "inputs.payload.input_folder": "@/examples/approval_reversal_case/inputs",
+        "inputs.payload.matter_file": "@/examples/approval_reversal_case/matter.json",
+        "inputs.payload.goal": "Determine what the TX-104 records support about the requested, approved, posted and reversed amounts. Cite the evidence and state limitations."
+      }
+    },
+    "real": {
+      "introduction": "Choose an authorized document folder and the question you want the draft to address.",
+      "values": {
+        "inputs.payload.input_folder": "",
+        "inputs.payload.matter_file": "",
+        "inputs.payload.goal": ""
+      }
+    },
+    "fields": [
+      {
+        "path": "inputs.payload.input_folder",
+        "label": "Legal documents folder",
+        "description": "Choose the folder you are authorized to review. Use Start from sample data for the bundled synthetic TX-104 matter.",
+        "type": "local_path",
+        "path_kind": "directory",
+        "role": "input",
+        "requiredModes": [
+          "real"
+        ]
+      },
+      {
+        "path": "inputs.payload.goal",
+        "label": "What question should this review help you answer?",
+        "description": "Name the disputed event or decision to support. Include a date range or transaction reference if useful. I will test competing explanations; your question is review direction, not evidence.",
+        "type": "textarea",
+        "requiredModes": [
+          "real"
+        ]
+      },
+      {
+        "path": "inputs.payload.matter_file",
+        "label": "Counsel matter intake",
+        "description": "Optional matter.json with parties, transaction references, questions, reviewed exclusions and source-cited financial events.",
+        "type": "local_path",
+        "path_kind": "file",
+        "role": "input",
+        "requiredModes": []
+      },
+      {
+        "path": "outputs.folder_path",
+        "label": "Output folder",
+        "description": "An additional copy of the review draft and audit files is saved here.",
+        "type": "local_path",
+        "path_kind": "directory"
+      },
+      {
+        "path": "inputs.payload.supervisor_instructions",
+        "label": "Saved explanation preferences",
+        "type": "textarea",
+        "value_type": "array",
+        "required": false,
+        "default": [],
+        "description": "Managed in Memory. Changes Chat wording only; domain work and approvals keep their existing controls."
+      }
+    ],
+    "prompt_file": "@/payloads/prompts/setup.md",
+    "run_guidance": {
+      "on_start": "I\u2019ll read the selected documents into the case memory and map who and what they mention, so each finding can link to its sources.",
+      "report_ready": "Expand the run summary to see how many findings passed review and which records were connected across documents.",
+      "output_ready": "Open final_report.md in the output folder. Each finding lists its quotes, connected evidence and records to obtain."
+    }
+  },
+  "starter_questions": [
+    "Can I try the synthetic TX-104 case?",
+    "Which documents and questions do you need?",
+    "What supports this finding, and what contradicts it?"
+  ]
+}

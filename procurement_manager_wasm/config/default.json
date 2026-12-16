@@ -98,13 +98,6 @@
       "package": "mirrorneuron-docs-to-markdown-skill>=1.3.58.dev0,<2",
       "required": false,
       "skill": "docs_to_markdown_skill"
-    },
-    "web_browser": {
-      "enabled": true,
-      "package": "mirrorneuron-web-browser-skill",
-      "purpose": "Unified public research for official product specifications and supplier terms, with lightweight w3m routing and policy-governed rendered-page fallback.",
-      "required": false,
-      "skill": "web_browser_skill"
     }
   },
   "inputs": {

@@ -1,0 +1,26 @@
+package mirror-neuron:skills@1.0.0;
+
+interface docs-to-markdown {
+    /// Convert a host-admitted document to complete Markdown.
+    convert: func(arguments-json: string) -> result<string, string>;
+}
+
+interface email-archive {
+    /// Read an admitted mbox archive or .eml message into canonical message records.
+    read-messages: func(arguments-json: string) -> result<string, string>;
+}
+
+interface comparison-evidence {
+  assess: func(selected: string) -> result<string, string>;
+  verify-file: func(bytes: list<u8>, expected-sha256: string) -> result<_, string>;
+  compare: func(expected: string, baseline: option<string>, candidate: option<string>) -> result<string, string>;
+}
+
+interface verification-checks {
+  inspect-metadata: func(path: string, source: string) -> result<string, string>;
+  strict-json: func(source: string) -> result<string, string>;
+  reconcile: func(signed-plan: string, records: string) -> result<string, string>;
+  json-contract: func(source: string, keys: string) -> result<bool, string>;
+  schema-cases: func(schema: string, cases: string) -> result<string, string>;
+  exercise-schema: func(schema: string, cases: string, acceptance: option<string>, controls: bool) -> result<string, string>;
+}

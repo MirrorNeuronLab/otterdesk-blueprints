@@ -147,6 +147,13 @@ def test_compiled_workflow_runs_every_step_in_wasmtime(prepared):
     assert not any("approvals.request" in g for s, g in grants.items() if s != "review_procurement_case")
     assert "artifacts.publish" in grants["publish_purchase_decision_packet"]
     assert "skill.web-browser.browse" not in grants["frame_purchase_request"]
+    # Public pages go through the agent-browser public skill, only in the comparison step.
+    assert not any("skill.web-browser.browse" in g for g in grants.values())
+    assert {s for s, g in grants.items() if "agent-skills.run" in g} == {"compare_purchase_options"}
+    assert workers["compare_purchase_options"]["agent_skills"] == ["agent-browser"]
+    # The page loop is the SDK's generic skill agent, linked into every step of the worker.
+    assert "agent-skills.read" in grants["compare_purchase_options"]
+    assert all("mn_sdk_agent_runner" in w["wit_skills"] for w in workers.values())
 
 
 def test_case_packet_is_reviewed_published_and_replays(prepared, tmp_path):

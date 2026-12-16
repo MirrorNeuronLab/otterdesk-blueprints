@@ -886,3 +886,45 @@ pub fn run(op: &str, run: &str, conf: &Value, p: &Value) -> V {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(expires_at: u64) -> Value {
+        json!({"request_id":"code-rules-d-1","rules_digest":"d","snapshot_id":"s","review_revision":1,
+            "markdown_review":{"sha256":"m"},"expires_at":expires_at})
+    }
+    fn record(req: &Value, state: &str, answer: Option<&str>) -> Value {
+        let mut r = json!({"state":state,"metadata":{
+            "request_id":req["request_id"],"rules_digest":req["rules_digest"],"snapshot_id":req["snapshot_id"],
+            "review_revision":req["review_revision"],"markdown_review":req["markdown_review"]}});
+        if let Some(a) = answer {
+            r["receipt"] = json!({"answer":{"option_id":a}});
+        }
+        r
+    }
+
+    #[test]
+    fn rule_review_needs_an_explicit_core_decision() {
+        let req = request(now() + 60_000);
+        assert_eq!(decision(&record(&req, "requested", None), &req).unwrap(), "pending");
+        assert_eq!(decision(&record(&req, "answered", Some("approve")), &req).unwrap(), "approve");
+        assert_eq!(decision(&record(&req, "answered", Some("revise")), &req).unwrap(), "revise");
+        assert!(decision(&record(&req, "answered", Some("ship-it")), &req).is_err());
+        let mut other = record(&req, "answered", Some("approve"));
+        other["metadata"]["review_revision"] = json!(2);
+        assert!(decision(&other, &req).unwrap_err().contains("exact revision"));
+    }
+
+    #[test]
+    fn expired_or_cancelled_rule_review_is_reported_and_never_approves() {
+        let live = request(now() + 60_000);
+        for state in ["expired", "cancelled"] {
+            let err = decision(&record(&live, state, Some("approve")), &live).unwrap_err();
+            assert!(err.contains("expired or was cancelled"), "{err}");
+        }
+        let stale = request(now().saturating_sub(1));
+        assert!(decision(&record(&stale, "answered", Some("approve")), &stale).is_err());
+    }
+}

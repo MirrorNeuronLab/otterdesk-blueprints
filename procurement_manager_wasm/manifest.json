@@ -4,7 +4,7 @@
   "name": "Procurement Manager (Wasmtime)",
   "tagline": "Compare suppliers, costs, and risks before buying",
   "payload_api": "mn.blueprint.v1",
-  "version": "5.4.0",
+  "version": "5.5.0",
   "description": "Compare purchase options and see what they may cost over time. Get a side-by-side review of supplier quotes, suitability, risks, and missing information to help you decide what to buy. Prepares recommendations for your review without contacting suppliers or placing orders.",
   "workflow": "workflow.json",
   "execution": "execution.json",

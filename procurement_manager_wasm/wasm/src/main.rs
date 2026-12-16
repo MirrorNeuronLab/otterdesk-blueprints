@@ -1,6 +1,7 @@
 //! WASI command for every step of the procurement manager. Document extraction,
 //! public research and report rendering cross pinned WIT skill imports; the model,
 //! approvals and artifacts are host imports granted per step.
+mod agent_browser;
 mod case;
 mod compare;
 mod inputs;

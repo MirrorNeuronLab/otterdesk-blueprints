@@ -1,0 +1,20 @@
+package mirror-neuron:run@1.0.0;
+
+interface artifacts {
+    import-block: func(bundle: string) -> result<string, string>;
+    read: func(path: string, sha256: option<string>) -> result<string, string>;
+    commit-json: func(path: string, kind: string, content: string) -> result<string, string>;
+    commit: func(path: string, kind: string, content: string) -> result<string, string>;
+    static-report: func(path: string, sha256: string, title: string) -> result<string, string>;
+    publish: func(files-json: string) -> result<string, string>;
+}
+
+interface model {
+    generate-json: func(system-prompt: string, input-json: string, schema-json: string) -> result<string, string>;
+}
+
+/// Only the human interaction authority may submit a decision.
+interface approvals {
+    request: func(request-json: string) -> result<string, string>;
+    status: func(request-id: string) -> result<string, string>;
+}

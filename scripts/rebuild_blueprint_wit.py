@@ -27,6 +27,9 @@ BUILDS = {
     "litigation_analyst": [
         ("wasm/Cargo.toml", (), "litigation-worker.wasm", "payloads/wasm/litigation-worker.wasm"),
     ],
+    "litigation_analyst_wasm": [
+        ("wasm/Cargo.toml", (), "litigation-worker.wasm", "payloads/wasm/litigation-worker.wasm"),
+    ],
     "procurement_manager_wasm": [
         ("wasm/Cargo.toml", (), "procurement-worker.wasm", "payloads/wasm/procurement-worker.wasm"),
     ],
@@ -65,6 +68,12 @@ def build(blueprint, sdk, skills, cache, write):
     for pin in deps["skills"]:
         if pin["type"] != "wit" or pin["source"] != "skill":
             continue
+        if "sha256" not in pin:
+            from mn_sdk.dependencies.wit_components import resolve_skill_record
+
+            pin = resolve_skill_record(
+                pin, environment={"MN_SKILLS_ROOT": str(skills), "MN_OFFLINE": "1"}
+            )
         published = skills / pin["name"] / "wasm/dist" / pin["version"] / (pin["sha256"] + ".wasm")
         if not published.is_file() or digest(published) != pin["sha256"]:
             raise ValueError("Skill differs from its published digest: " + str(published))

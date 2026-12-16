@@ -1,7 +1,8 @@
 """Run the Wasmtime litigation analyst end to end on the bundled TX-104 example.
 
 Every step and every child-round task runs the prepared components in the
-MirrorNeuron Wasmtime runner. Memory calls reach the real Membrane component
+MirrorNeuron Wasmtime runner. Question drafting and approval run the pinned
+mn-motifs commands; the rounds are the `bounded_child_rounds` motif. Memory calls reach the real Membrane component
 through the mn-sdk host (`membrane-host` example server: native DuckDB, file
 store and log). The model is a test stand-in that answers each structured
 request with exact spans of the passages it was shown, so the checks below are
@@ -23,12 +24,15 @@ from wit_workflow_fixture import invoke_phase
 from workspace_paths import companion_workspace
 
 CATALOG = Path(__file__).resolve().parents[1]
-ROOT = CATALOG / "litigation_analyst"
+ROOT = CATALOG / "litigation_analyst_wasm"
 EXAMPLE = ROOT / "examples" / "approval_reversal_case"
 WORKSPACE = companion_workspace(CATALOG)
 INPUTS = "mn_local_inputs"
 SENTINEL = json.loads((EXAMPLE / "expected.json").read_text())["privileged_sentinel_must_not_appear_in_findings"]
-INDEXES = "keyword,vector,entity,graph,fields"
+# Core gives a job Membrane memory only when the run config enables it; the
+# stand-in server uses the same index families.
+MEMBRANE = json.loads((ROOT / "config" / "default.json").read_text())["membrane"]
+INDEXES = ",".join(MEMBRANE["indexes"])
 
 sys.path.insert(0, str(WORKSPACE / "mn-skills/email_archive_skill/src"))
 
@@ -103,6 +107,12 @@ def answer(system, prompt):
         bearing = "contradicts" if task == "counterevidence_checker" else "supports"
         return {"evidence": [{"item_id": p["item_id"], "quote": _first_line(p["text"]), "bearing": bearing}
                              for p in passages[:3]]}
+    if task == "connect_evidence":
+        # Connect the first anchor to every connected passage it shares an entity with.
+        anchor = request["anchors"][0]
+        return {"connections": [{"from_item": anchor["item_id"], "to_item": p["item_id"], "relation": "same_event",
+                                 "from_quote": _first_line(anchor["text"]), "to_quote": _first_line(p["text"])}
+                                for p in request["connected"][:2]]}
     if task == "assess_hypothesis":
         cites = [{"item_id": p["item_id"], "quote": _first_line(p["text"])} for p in passages[:2]]
         return {"status": "mixed" if cites else "insufficient",
@@ -155,7 +165,7 @@ class Host:
         raise ValueError("Unbound test service " + op)
 
 
-def _run(prepared, tmp_path, answer_with="approve", use_defaults=False):
+def _run(prepared, tmp_path, answer_with="approve", use_defaults=False, matter_bytes=None):
     from mn_sdk.blueprints import read_blueprint, resolve_config
     manifest, workers, bundle, serve = prepared
     package = read_blueprint(ROOT)
@@ -171,10 +181,12 @@ def _run(prepared, tmp_path, answer_with="approve", use_defaults=False):
     # Exercise the actual desktop sample selections, including the exclusions.
     assert payload["input_folder"].startswith("@/") and payload["matter_file"].startswith("@/")
     shutil.copytree(ROOT / payload["input_folder"][2:], staged / "case")
-    shutil.copyfile(ROOT / payload["matter_file"][2:], staged / "matter.json")
+    matter = ROOT / payload["matter_file"][2:]
+    (staged / "matter.json").write_bytes(matter.read_bytes() if matter_bytes is None else matter_bytes)
     run_dir = tmp_path / "run"
     run_dir.mkdir(parents=True)
     store = CommittedJsonStore(run_dir)
+    assert config["membrane"]["enabled"] is True, "Core refuses Membrane calls for a job without memory"
     membrane = Membrane(serve, tmp_path / "job")
     host = Host(store, staged, membrane, "run-1", answer_with)
     environment = {"MN_BUNDLE_ROOT": str(bundle), "MN_RUN_DIR": str(run_dir), "MN_RUN_ID": "run-1"}
@@ -188,15 +200,25 @@ def _run(prepared, tmp_path, answer_with="approve", use_defaults=False):
         indexes = step("build_case_indexes", {"previous": sources}, output=None)
         drafted = step("draft_case_questions", {"request": indexes["request"]})
         approval = step("review_case_questions", {"questions": drafted})
-        seeded = step("investigate_case_evidence", {"previous": indexes["result"], "questions": drafted, "approval": approval}, output=None)
-        # Core starts child workflows from the logical sink's mapped outputs,
-        # rather than directly from the seed worker's private result.
-        steps = {s["id"]: s for s in manifest["workflow"]["steps"]}
-        spec = manifest["workflow"]["child_workflows"]["investigate_case_evidence"]
         def at(value, path):
             for part in path:
                 value = value[part]
             return value
+
+        # Use the generated source's direct dependencies and input mappings.
+        # The runtime only makes those upstream outputs available to the seeder.
+        source = next(n["config"] for n in manifest["agents"]["nodes"]
+                      if n["node_id"] == "investigate_case_evidence__start")
+        completed = {"build_case_indexes": indexes, "draft_case_questions": {"result": drafted},
+                     "review_case_questions": {"result": approval}}
+        upstream = {step_id: completed[step_id] for step_id in source["required_upstreams"]}
+        seed_input = {name: at(upstream[ref["step_id"]], ref["path"])
+                      for name, ref in source["fields"].items()}
+        seeded = step("investigate_case_evidence", seed_input, output=None)
+
+        # Core starts the child workflow from the logical sink's mapped outputs.
+        steps = {s["id"]: s for s in manifest["workflow"]["steps"]}
+        spec = manifest["workflow"]["child_workflows"]["investigate_case_evidence"]
         seed_outputs = {name: at(seeded, mapping.get("path", [])) for name, mapping in
                         steps["investigate_case_evidence"]["implementation"]["step_graph"]["output"]["fields"].items()}
         seed = at({"outputs": seed_outputs}, spec["inputs"]["seed"])
@@ -230,16 +252,37 @@ def _run(prepared, tmp_path, answer_with="approve", use_defaults=False):
 
 def test_compiled_workflow_uses_motifs_and_wasm_workers(prepared):
     manifest, workers, _, _ = prepared
+    # Auto-fix adds one SDK advisor: it only chooses retry or abort for a
+    # failed step, on the Python host, with no component, skills or grants.
+    advisor = workers.pop("mn_auto_fix_advisor")
+    assert advisor["runner_module"] == "MirrorNeuron.Runner.HostLocal"
+    assert not {"wasm_component", "wasm_agent", "wit_skills", "wasm_capabilities"} & set(advisor)
+    assert manifest["workflow"]["auto_fix"]["actions"] == ["retry", "abort"]
     assert {w["runner_module"] for w in workers.values()} == {"MirrorNeuron.Runner.Wasmtime"}
+    source = next(n["config"] for n in manifest["agents"]["nodes"]
+                  if n["node_id"] == "investigate_case_evidence__start")
+    assert set(source["required_upstreams"]) == {
+        "build_case_indexes", "draft_case_questions", "review_case_questions",
+    }
+    assert set(source["required_upstreams"]) == {ref["step_id"] for ref in source["fields"].values()}
+    skills = {pin["name"]: pin for pin in manifest["skill_dependencies"] if pin["source"] == "skill"}
+    assert set(skills) == {"comparison_evidence_skill", "docs_to_markdown_skill",
+                           "email_archive_skill", "verification_checks_skill"}
+    assert all(len(pin["sha256"]) == 64 for pin in skills.values())
     child = manifest["workflow"]["child_workflows"]["investigate_case_evidence"]
     assert child["planner"] == "round_planner" and child["max_rounds"] == 3
     assert child["inputs"] == {"seed": ["outputs", "investigation", "result"]}
     assert child["outputs"] == {"investigation": []}
     assert set(child["templates"]) == {"round_planner", "evidence_collector", "counterevidence_checker",
-                                       "hypothesis_assessor", "finding_reviewer"}
-    # The question steps run the pinned mn-motifs commands unchanged.
-    assert workers["draft_case_questions"]["wasm_agent"] == "wasm/commands/structured-model.wasm"
-    assert workers["review_case_questions"]["wasm_agent"] == "wasm/commands/approval-gate.wasm"
+                                       "evidence_connector", "hypothesis_assessor", "finding_reviewer"}
+    # The question steps run the pinned mn-motifs commands unchanged, through
+    # the catalog's forwarding command; no blueprint code is linked into them.
+    for name, motif in [("draft_case_questions", "mn_motifs_structured_model_v1"),
+                        ("review_case_questions", "mn_motifs_approval_gate_v1")]:
+        assert workers[name]["wasm_agent"] == "wasm/commands/worker.wasm"
+        assert workers[name]["wit_skills"] == [motif]
+    # The Rust worker links the shared review and publication motifs.
+    assert {"mn_motifs_actor_review_v1", "mn_motifs_artifact_bundle_v1"} <= set(workers["finding_reviewer"]["wit_skills"])
     # Core suspends the guest on the durable approval; the ordinary liveness
     # contract remains in force before and after that asynchronous wait.
     review = workers["review_case_questions"]
@@ -252,6 +295,9 @@ def test_compiled_workflow_uses_motifs_and_wasm_workers(prepared):
         if name != "prepare_case_sources":
             assert not grants & {"skill.source-files.capture-input", "skill.email-archive.read-messages",
                                  "skill.membrane.ingest"}
+        # Only the index builder and the connector draw edges in memory.
+        if "skill.membrane.link" in grants:
+            assert name in {"build_case_indexes", "evidence_connector"}
 
 
 @pytest.mark.parametrize("use_defaults", [False, True], ids=["sample-setup", "default-hire"])
@@ -266,12 +312,29 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
     assert {"USD 12500.00", "USD 8000.00", "TX-104"} <= labels
     passages = {p["passage_id"] for p in graph["graph_passages"]}
     assert all(c["passage_id"] in passages for c in graph["graph_citations"])
-    # Two matter issues plus one drafted question: two in round 1, one in round 2.
-    assert [len(r["steps"]) for r in rounds] == [8, 4]
+    # The matter's cited financial events and a chronology are in the graph.
+    assert graph["graph_snapshot"][0]["financial_events"] == 5 and not graph["warnings"]
+    assert {"id:TX-104", "name:harbor supply"} <= {n["node_id"] for n in graph["graph_nodes"]}
+    dates = [t["date"] for t in graph["timeline"]]
+    assert dates == sorted(dates) and {"2025-01-08", "2025-01-09", "2025-01-10"} <= set(dates)
+    assert graph["graph_snapshot"][0]["chronology_links"] >= 3
+    # Email correspondents are in the graph, and the approval replies to the request.
+    assert any(n["kind"] == "person" for n in graph["graph_nodes"])
+    assert graph["graph_snapshot"][0]["reply_links"] == 1
+    assert any(e["relation"] == "replies_to" for e in graph["graph_edges"])
+    # Two matter issues plus one drafted question: two in round 1, one in round 2,
+    # each with collect, counter-check, connect, assess and review tasks.
+    assert [len(r["steps"]) for r in rounds] == [10, 5]
     assert stop["reason"] == "every approved question was investigated"
     findings = json.loads(store.path("findings.json").read_text())["findings"]
     assert [f["question_id"] for f in findings] == ["Q_AUTH", "Q_LOSS", "Q3"]
     assert all(f["review"] == "accepted" and f["citations_intact"] for f in findings)
+    # The connector found passages through the graph and recorded both sides.
+    linked = [c for f in findings for c in f["connections"]]
+    assert linked and all(c["from_source"].startswith("case:") and c["to_source"].startswith("case:") for c in linked)
+    assert any(c["from_source"] != c["to_source"] for c in linked)
+    assert "Connected evidence" in store.path("final_report.md").read_text()
+    assert "## Chronology" in store.path("final_report.md").read_text()
     for finding in findings:
         for citation in finding["citations"]:
             assert citation["source_id"].startswith("case:") and citation["span"]["unit"] == "bytes"
@@ -282,11 +345,17 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
     sealed = json.loads(store.path(report["path"]).read_text())
     assert sealed["bundle"] == {"missing_optional": []} and sealed["accepted_findings"] == 3
     assert host.ops.count("skill.membrane.ingest") >= 1 and "skill.membrane.assemble" in host.ops
+    assert host.ops.count("skill.membrane.link") >= 2 and host.ops.count("skill.membrane.note") >= 10
 
 
 def test_rejected_questions_stop_before_investigation(prepared, tmp_path):
     with pytest.raises(RuntimeError, match="Approval was not granted"):
         _run(prepared, tmp_path, answer_with="reject")
+
+
+def test_duplicate_matter_fields_fail_before_source_ingestion(prepared, tmp_path):
+    with pytest.raises(RuntimeError, match="duplicate JSON key"):
+        _run(prepared, tmp_path, matter_bytes=b'{"exclusions":[],"exclusions":[]}')
 
 
 def test_default_hire_passes_validation_and_real_setup_requires_a_folder():

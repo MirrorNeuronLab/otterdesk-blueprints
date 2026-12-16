@@ -18,16 +18,22 @@
     {
       "type": "wit",
       "source": "skill",
-      "name": "web_browser_skill",
-      "version": "1.0.0",
-      "sha256": "47558723dcf7bdcaf9088077f94838eec049851bfa5b774ec15242f7ffa9444c"
-    },
-    {
-      "type": "wit",
-      "source": "skill",
       "name": "web_report_skill",
       "version": "1.0.0",
       "sha256": "6cae5304f60bce353536c7ac54c1332c090e4a59a56a0cede0f4ac1ac8af37c8"
+    },
+    {
+      "type": "agent_skill",
+      "source": "github",
+      "name": "agent-browser",
+      "repo": "vercel-labs/agent-browser",
+      "ref": "v0.45.1"
+    },
+    {
+      "type": "npm",
+      "source": "npmjs",
+      "name": "agent-browser",
+      "version": "0.45.1"
     }
   ],
   "agents": [],
@@ -39,6 +45,14 @@
       "version": "1.0.0",
       "path": "wasm/packages/source-files.wasm",
       "sha256": "60cf0ac4009f51f074127da37b07878b59db038f397b8cad836ae0fde0707498"
+    },
+    {
+      "type": "wit",
+      "source": "payload",
+      "name": "mn_sdk_agent_runner",
+      "version": "1.0.0",
+      "path": "wasm/packages/agent-runner.wasm",
+      "sha256": "1c3eae4fa1b287a8d9f3e539e6f33afb20f74614028224ce153e84305bedd8b1"
     }
   ]
 }
