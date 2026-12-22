@@ -49,19 +49,19 @@ def test_cctv_owner_placement_uses_its_declared_model(tmp_path, monkeypatch):
         place(compiled, small)
 
 
-@pytest.mark.parametrize("name", [
-    "software_verifier_suite", "functional_verifier", "compatibility_verifier",
-    "security_verifier", "reliability_verifier",
-])
-def test_verifier_placement_requires_more_than_48_gib_of_host_ram(tmp_path, monkeypatch, name):
+def compiled_profile(tmp_path, monkeypatch, name):
     monkeypatch.setenv("MN_HOME", str(tmp_path / "mn"))
     compiled = compile_blueprint(read_blueprint(Path(__file__).resolve().parents[1] / name)).manifest
     profile = compiled["policies"]["resource_allocation"]
-    assert profile["mode"] == "shared" and profile["memory_mb"] == 49 * 1024
-    assert not profile.get("devices")
-    if name == "software_verifier_suite":
-        assert compiled["metadata"]["model_requirement"] == {"model": "default"}
-        assert profile["shared_default_model"]
+    assert profile["mode"] == "shared" and not profile.get("devices")
+    return compiled, profile
+
+
+def test_coordinator_placement_requires_more_than_48_gib_of_host_ram(tmp_path, monkeypatch):
+    compiled, profile = compiled_profile(tmp_path, monkeypatch, "software_verifier_suite")
+    assert profile["memory_mb"] == 49 * 1024
+    assert compiled["metadata"]["model_requirement"] == {"model": "default"}
+    assert profile["shared_default_model"]
 
     mini = runtime_node("mini", 24 * 1024, local=True)
     limit = runtime_node("48-gib", 48 * 1024, local=True)
@@ -74,3 +74,15 @@ def test_verifier_placement_requires_more_than_48_gib_of_host_ram(tmp_path, monk
     minimum.pop("devices")
     minimum["hardware"].pop("gpu")
     assert place(compiled, minimum) == "49-gib"
+
+
+@pytest.mark.parametrize("name", [
+    "functional_verifier", "compatibility_verifier", "security_verifier", "reliability_verifier",
+])
+def test_specialists_run_on_an_ordinary_computer(tmp_path, monkeypatch, name):
+    compiled, profile = compiled_profile(tmp_path, monkeypatch, name)
+    assert profile["memory_mb"] == 2 * 1024
+    small = runtime_node("laptop", 8 * 1024, local=True)
+    small.pop("devices")
+    small["hardware"].pop("gpu")
+    assert place(compiled, small) == "laptop"

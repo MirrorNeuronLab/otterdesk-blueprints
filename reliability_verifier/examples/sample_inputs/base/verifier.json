@@ -1,0 +1,12 @@
+{
+  "target": "sample-runner",
+  "suites": [
+    {
+      "id": "recovery",
+      "specialist": "reliability",
+      "requirement": "Retries recover from short failures in every repeated run.",
+      "command": ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--junitxml", "{junit}"],
+      "repeat": 3
+    }
+  ]
+}

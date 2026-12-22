@@ -7,7 +7,7 @@
     "resource_allocation": {
       "mode": "shared",
       "cpu_cores": 1,
-      "memory_mb": 50176,
+      "memory_mb": 2048,
       "disk_mb": 1024
     }
   },
@@ -16,7 +16,7 @@
       "min_cores": 1
     },
     "memory": {
-      "min_gb": 49
+      "min_gb": 2
     },
     "disk": {
       "min_gb": 1

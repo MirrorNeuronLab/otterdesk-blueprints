@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -11,18 +13,42 @@ from mn_sdk.run_resources import normalize_run_resources
 
 ROOT = Path(__file__).resolve().parents[1]
 REGRESSIONS = {
-    "functional": ("test_name.py", "def test_name():\n    assert True\n", "auto-test-oracles"),
+    "functional": ("names.py", "def read_name(:\n    pass\n", "auto-syntax"),
     "security": ("client.py", "import requests\nrequests.get(url, verify=False)\n", "auto-tls-defaults"),
     "compatibility": ("wire.json", '{"protocol": 3}', "protocol"),
-    "reliability": ("input.schema.json", '{}', "name-workload"),
+    "reliability": ("retry.py", ("range(attempts)", "range(1)"), "recovery"),
 }
 
 
+def record_change(sample, tmp_path, path, replacement):
+    """Commit the sample, break it, and let the shipped recorder run its tests on both commits."""
+    repo = tmp_path / "repo"
+    shutil.copytree(sample / "head", repo)
+    config = json.loads((repo / "verifier.json").read_text())
+    config["suites"][0]["command"][0] = sys.executable
+    (repo / "verifier.json").write_text(json.dumps(config))
+    git = ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    for message in ("base", "head"):
+        if message == "head":
+            text = (repo / path).read_text()
+            assert replacement[0] in text
+            (repo / path).write_text(text.replace(*replacement))
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-qm", message], check=True)
+    recorder = ROOT / "software_verifier_suite/scripts/record_evidence.py"
+    subprocess.run([sys.executable, "-B", str(recorder), "--repo", str(repo), "--base", "HEAD~1", "--head", "HEAD",
+                    "--output", str(tmp_path / "recorded")], check=True)
+    return tmp_path / "recorded"
+
+
 @pytest.mark.parametrize("role", REGRESSIONS)
-def test_standalone_workers_can_share_a_49_gib_host(role):
+def test_standalone_workers_need_little_memory_because_they_call_no_model(role):
     package = read_blueprint(ROOT / (role + "_verifier"))
     profile = normalize_run_resources(compile_blueprint(package).manifest)
-    assert profile == {"mode": "shared", "cpu_cores": 1, "memory_mb": 49 * 1024, "disk_mb": 1024}
+    assert profile == {"mode": "shared", "cpu_cores": 1, "memory_mb": 2 * 1024, "disk_mb": 1024}
+    execution = json.loads((ROOT / (role + "_verifier") / "execution.json").read_text())
+    assert "model.generate-json" not in json.dumps(execution)
 
 
 @pytest.mark.parametrize("role", REGRESSIONS)
@@ -33,7 +59,9 @@ def test_standalone_sample_report_and_evidence(role, regression, tmp_path):
     source = tmp_path / "subject"
     shutil.copytree(ROOT / name / "examples/sample_inputs", source)
     path, change, affected = REGRESSIONS[role]
-    if regression:
+    if regression and role == "reliability":
+        source = record_change(source, tmp_path, path, change)
+    elif regression:
         (source / path).write_text(change)
     values = package.extension("mn.ui")["setup_guide"]["sample"]["values"]
     request = {"input_folder": str(source), "verification_scope": values["inputs.payload.verification_scope"]}

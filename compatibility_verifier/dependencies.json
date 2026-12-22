@@ -27,14 +27,14 @@
       "source": "skill",
       "name": "static_code_analysis_skill",
       "version": "1.0.0",
-      "sha256": "96bb8ce6b622539efb9fd9e674c0a730a6376c7538188238e27541af580e86d7"
+      "sha256": "170d78e3e804f9b65f18a0a7a7468237e784abbf5331d158c387f7b3c08dab6a"
     },
     {
       "type": "wit",
       "source": "skill",
       "name": "verification_checks_skill",
       "version": "1.0.0",
-      "sha256": "c76639abe7fa779e1fc180033820c673108e84fd19ea3b190a3f8753de4848bc"
+      "sha256": "2151c6ee6c996eb97bd2e9189fd6961003cf86620c2f80c96138a4ba291f136d"
     },
     {
       "type": "wit",

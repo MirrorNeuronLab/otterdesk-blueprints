@@ -11,11 +11,11 @@
     "sample": {
       "available": true,
       "title": "Sample verification",
-      "description": "Inspect the bundled fixture with its recorded criteria.",
+      "description": "Inspect a small retry change whose tests were run three times on both commits.",
       "expected_output": "A passing scoped verdict with evidence for each applicable check.",
       "values": {
         "inputs.payload.input_folder": "@/examples/sample_inputs",
-        "inputs.payload.verification_scope": "{\"checks\":[{\"id\":\"name-workload\",\"kind\":\"schema_workload\",\"file\":\"input.schema.json\",\"cases\":[{\"id\":\"valid-name\",\"input\":{\"name\":\"Ada\"},\"accept\":true},{\"id\":\"missing-name\",\"input\":{},\"accept\":false}],\"max_p95_ms\":100,\"requirement\":\"The two example validations take at most 100 ms at p95 on this runner.\"}]}"
+        "inputs.payload.verification_scope": ""
       }
     },
     "real": {
