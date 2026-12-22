@@ -22,10 +22,10 @@ def selected_adapter(profile, version=None):
     return directory, info
 
 
-def generate(profile, text, *, draft, max_words, version=None):
+def generate(profile, text, *, draft, max_words, version=None, load=None):
     prompt = writing_prompt(text, draft=draft, max_words=max_words)
     directory, _ = selected_adapter(profile, version)
-    with LocalGemma.load(adapter_directory(directory)) as model:
+    with (load or LocalGemma.load)(adapter_directory(directory)) as model:
         result = bounded_text(model.generate(prompt, max_words), max_words)
     if not result:
         raise RuntimeError(
@@ -54,6 +54,16 @@ def queue_request(profile, text, *, draft, max_words):
 def request_result(profile, request_id):
     requests = private_directory(profile / "requests")
     return read_json(requests / f"{identifier(request_id)}.result.json")
+
+
+def rehearse_request(profile, request_id, load):
+    """Run a queued request with another writer and save nothing.
+
+    The request stays queued, so a later real run still writes its result.
+    """
+    requests = private_directory(profile / "requests")
+    request = read_json(requests / f"{identifier(request_id)}.json")
+    return generate(profile, **request, load=load)
 
 
 def process_request(profile, request_id):

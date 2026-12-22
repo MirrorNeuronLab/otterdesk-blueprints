@@ -59,12 +59,16 @@
                 "maximum": 500,
                 "minimum": 1,
                 "type": "integer"
+              },
+              "simulated": {
+                "type": "boolean"
               }
             },
             "required": [
               "request_id",
               "adapter",
-              "words"
+              "words",
+              "simulated"
             ],
             "type": "object"
           }

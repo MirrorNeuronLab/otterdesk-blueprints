@@ -10,7 +10,7 @@ Group related file stems, draft groups, and mail threads before splitting. Join 
 
 ## Execution boundary
 
-The Native runner block runs on the GPU Job host. Document conversion and Axolotl subprocess execution use the operator’s local Python sandbox and private data directory. The CLI uses the existing Axolotl installation and pre-cached model. Runtime inputs accept only local queue identifiers. The platform handles execution and completion.
+The Native runner block runs on the operator's own computer, in the sandbox, and may write only to the private writing store. It finds that store in the account's home folder, not in the worker's HOME. On Linux the sandbox exposes no GPU devices, so real training and generation use the local CLI. A `--fake-llm` run rehearses the saved request without loading Gemma and leaves the request queued. Document conversion and Axolotl subprocess execution use the operator’s local Python sandbox and private data directory. The CLI uses the existing Axolotl installation and pre-cached model. Runtime inputs accept only local queue identifiers. The platform handles execution and completion.
 
 Training and generation require an NVIDIA CUDA device with at least 64 GiB per device. Use Gemma 4 E4B IT, BF16 LoRA, frozen multimodal encoders and assistant-only loss. Smoke and full training use separate output and data-cache paths. An atomic pointer update activates a complete adapter after the training checks pass.
 

@@ -103,18 +103,19 @@ def test_concurrent_claims_only_one_wins(tmp_path):
 
 
 def test_authoritative_approval_and_expiry(monkeypatch):
-    approval=load('executor','approval');published=[];events=[]
+    from mn_sdk.blueprint.approvals import poll_approval
+    published=[];events=[]
     from mn_sdk import human_interactions as authority
     monkeypatch.setattr(authority,'read_interaction_events',lambda *_:events)
     monkeypatch.setattr(authority,'publish_human_interaction_event',lambda *args:published.append(args))
-    context={'run_id':'run'};expires=int((time.time()+60)*1000)
-    assert approval.approval(context,'key','Review exact draft',expires_at=expires)=='pending'
+    expires=int((time.time()+60)*1000)
+    assert poll_approval('run','key','Review exact draft',expires_at=expires)=='pending'
     assert len(published)==1 and published[0][2]['interaction_kind']=='approval'
     events.append({'type':'human_input_received','payload':{'request_id':'other','decision':'approve'}})
-    assert approval.approval(context,'key','Review',expires_at=expires)=='pending'
+    assert poll_approval('run','key','Review',expires_at=expires)=='pending'
     events.append({'type':'human_input_received','payload':{'request_id':'key','decision':'approve'}})
-    assert approval.approval(context,'key','Review',expires_at=expires)=='approved'
-    assert approval.approval(context,'key','Review',expires_at=1)=='expired'
+    assert poll_approval('run','key','Review',expires_at=expires)=='approved'
+    assert poll_approval('run','key','Review',expires_at=1)=='expired'
 
 
 def test_drafting_escapes_model_markup_and_binds_revisions():
@@ -157,8 +158,13 @@ def test_research_rejects_unsupported_claims():
     context={'payload':{'website_url':'https://bibblio.app'},'run_id':'test'}
     browser=lambda *a,**k:{'status':'ok','text':'Personalized stories. '*20}
     with pytest.raises(ValueError,match='citation'):
-        research.study(context,browser=browser,model=lambda *_:{'facts':[{'quote':'Invented discount'}]})
-    result=research.study(context,browser=browser,model=lambda *_:{'facts':[{'quote':'Personalized stories.'}]})
+        research.study(context,browser=browser,model=lambda *_,**__:{'passages':[2]})
+    seen={}
+    def choose(_context,_name,data,*,schema):seen.update(data=data,schema=schema);return {'passages':[1]}
+    result=research.study(context,browser=browser,model=choose)
+    assert seen['data']['passages']==[{'number':1,'text':'Personalized stories.'}]
+    assert seen['schema']['properties']['passages']['items']['maximum']==1
+    assert result['facts'][0]['claim']=='Personalized stories.'
     assert result['facts'][0]['source_url']=='https://bibblio.app'
     assert research.public_citation('https://bibblio.app/news?access=private#detail') == 'https://bibblio.app/news (query omitted)'
 
@@ -222,19 +228,18 @@ def test_uncertain_send_blocks_remaining_batch_on_next_cycle(tmp_path):
 
 @pytest.mark.parametrize('role',['planner','executor'])
 def test_common_goal_reaches_model_context_and_work_packets(role,monkeypatch,tmp_path):
-    from contextlib import nullcontext
+    from mn_sdk.collaboration import work_packets
     model=load(role,'model');collaboration=load(role,'collaboration');seen={}
-    class FakeModel:
-        def completion_json(self,prompt,data):
-            seen['model']=json.loads(data)
-            return {'result':'synthetic'}
-    monkeypatch.setattr(model,'configured_llm_environment_scope',lambda config:nullcontext())
-    monkeypatch.setattr(model.LLMClient,'from_env',lambda **kwargs:FakeModel())
-    monkeypatch.setattr(collaboration,'publish_goal_work_packet',lambda **kwargs:seen.update(packet=kwargs['packet']) or {'status':'published'})
+    def answer(config,prompt,data,**options):
+        seen.update(model=data,options=options)
+        return {'result':'synthetic'}
+    monkeypatch.setattr(model,'prompt_json',answer)
+    monkeypatch.setattr(work_packets,'publish_goal_work_packet',lambda **kwargs:seen.update(packet=kwargs['packet']) or {'status':'published'})
     context={'payload':{'common_goal':'Introduce Bibblio to education partners','goal_id':'bibblio-marketing'},'config':{},
              'stable_job_id':role+'-job','blueprint_id':'gtm_'+role,'run_id':'test-run','run_dir':str(tmp_path),'started_at':'2026-09-29T00:00:00Z'}
     model.generate(context,'campaign' if role=='planner' else 'draft',{'brief':'test'})
     collaboration.publish(context,'one','progress',{},'Synthetic progress')
+    assert seen['options']['schema']['additionalProperties'] is False
     assert seen['model']['common_goal']==context['payload']['common_goal']
     assert seen['packet']['business_goal']==context['payload']['common_goal']
 
@@ -256,7 +261,32 @@ def test_catalog_declares_structured_groups_and_required_sdk_versions(role):
 
 
 @pytest.mark.parametrize('role', ['planner', 'executor'])
+def test_fake_model_and_mailbox_complete_a_reviewed_delivery(role, monkeypatch, tmp_path):
+    """The declared answers let a fake run reach every step, without a provider."""
+    config = {'llm': {'mode': 'fake', 'provider': 'fake'}}
+    context = {'payload': {'website_url': 'https://bibblio.app', 'inbox_id': 'sender@example.invalid'}, 'config': config, 'run_id': 'run'}
+    if role == 'planner':
+        page = {'status': 'ok', 'text': 'Personalized stories for young readers. ' * 5}
+        facts = load(role, 'research').study(context, browser=lambda *_, **__: page)
+        brief = load(role, 'model').generate(context, 'campaign', {'research': facts})
+        assert load(role, 'campaign_policy').validate_brief(brief, facts)['facts'][0]['claim'] in page['text']
+        return
+    from mn_email_receive_agentmail_skill.drafts import AgentMailDraftClient
+    monkeypatch.setenv('MN_BLUEPRINT_FAKE_SKILLS', '1')
+    client = AgentMailDraftClient('', 'sender@example.invalid')
+    state = load(role, 'state').State(tmp_path)
+    assert load(role, 'inbox').poll(state, context, client)
+    draft = load(role, 'model').generate(context, 'draft', {'brief': {}})
+    content = load(role, 'email_template').render(draft)
+    campaign = {**fixture_campaign(), 'content': content}
+    result = load(role, 'delivery').deliver(state, campaign, client, Stop(), approval_status='approved')
+    assert result == {'sent': 2, 'suppressed': 0, 'needs_review': 0}
+
+
+@pytest.mark.parametrize('role', ['planner', 'executor'])
 def test_group_consumer_scopes_cursors_and_published_members(role, monkeypatch, tmp_path):
+    from mn_sdk.collaboration import work_packets
+    from mn_sdk.integrations import job_peers
     collaboration = load(role, 'collaboration')
     peers = [{'jobId': 'peer-a', 'blueprintId': 'gtm_planner'}, {'jobId': 'peer-b', 'blueprintId': 'gtm_executor'}]
     context = {'payload': {'goal_id': 'bibblio-marketing', 'common_goal': 'Reviewed marketing', 'collaboration_group_id': 'board-a', 'collaboration_peers': peers},
@@ -265,7 +295,7 @@ def test_group_consumer_scopes_cursors_and_published_members(role, monkeypatch, 
     def read(**options):
         seen['options'] = options
         return [], {'peer-a': {'execution': 'new-run', 'revision': 2}}, 'connected'
-    monkeypatch.setattr(collaboration, 'read_group_work_packets', read)
+    monkeypatch.setattr(job_peers, 'read_group_work_packets', read)
     old_cursor = {'peer-b': {'execution': 'run-b', 'revision': 7}}
     _, cursor, status = collaboration.peer_updates(context, {'board-a': old_cursor})
     assert seen['options']['cursors'] == old_cursor and status == 'connected'
@@ -273,12 +303,12 @@ def test_group_consumer_scopes_cursors_and_published_members(role, monkeypatch, 
     context['payload']['collaboration_group_id'] = 'board-b'
     collaboration.peer_updates(context, cursor)
     assert seen['options']['cursors'] == {}
-    monkeypatch.setattr(collaboration, 'publish_goal_work_packet', lambda **options: seen.update(packet=options['packet']) or {'status': 'published'})
+    monkeypatch.setattr(work_packets, 'publish_goal_work_packet', lambda **options: seen.update(packet=options['packet']) or {'status': 'published'})
     collaboration.publish(context, 'one', 'progress', {}, 'Reviewed progress')
     assert seen['packet']['group_id'] == 'board-b'
     assert seen['packet']['group_members'] == ['peer-a', 'peer-b', 'self']
-    context['payload']['collaboration_peers'] = peers * 3
-    with pytest.raises(ValueError, match='group role'):
+    context['payload']['collaboration_peers'] = [{'jobId': 'peer-c', 'blueprintId': 'vc_assistant'}]
+    with pytest.raises(ValueError, match='role'):
         collaboration.peer_updates(context, {})
 
 @pytest.mark.parametrize("role", ["planner", "executor"])

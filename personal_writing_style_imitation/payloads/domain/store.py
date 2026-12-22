@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import pwd
 import re
 import stat
 import tempfile
@@ -35,8 +36,15 @@ def private_directory(path, *, create=False):
     return path
 
 
+def account_path(value):
+    """Expand `~` to the account's home. A worker's HOME is its own workspace."""
+    if value == "~" or value.startswith("~/"):
+        return Path(pwd.getpwuid(os.getuid()).pw_dir, value[2:])
+    return Path(value)
+
+
 def profile_directory(store, name, *, create=False):
-    root = Path(store).expanduser()
+    root = account_path(str(store))
     if not root.is_absolute():
         raise ValueError("Use an absolute path for the private writing store.")
     root = private_directory(root, create=create)

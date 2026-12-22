@@ -143,3 +143,26 @@ def test_retired_pipeline_and_inapplicable_tools_are_removed():
     preflight = json.loads((ROOT / "extensions/mcp.json").read_text())["preflight"]
     assert preflight["required_for_effects"] == ["monitoring"]
     assert set(preflight["required_for_effects"]) <= {tool["effect"] for tool in tools.values()}
+
+
+@pytest.mark.parametrize("count", (1, 2, 5))
+def test_goal_replies_are_held_to_the_object_the_review_reads(count):
+    from cctv_operator.payloads.domain.review_policy import assess_window
+    from cctv_operator.payloads.domain.window_evidence import window_format
+
+    goals = [f"Condition {index}" for index in range(count)]
+    schema = window_format("\n".join(goals))["json_schema"]["schema"]
+    # The model describes the scene before it judges it.
+    assert list(schema["properties"])[0] == "summary"
+    reply = {"summary": "A red car is parked.", "verdict": "matched"}
+    if count > 1:
+        assert schema["properties"]["verdicts"]["minItems"] == count
+        reply = {"summary": reply["summary"], "verdicts": ["matched"] * count}
+    assert set(reply) == set(schema["required"])
+    assert assess_window(json.dumps(reply), goals)["goal_match"] == "matched"
+
+
+def test_a_plain_description_has_no_reply_schema():
+    from cctv_operator.payloads.domain.window_evidence import window_format
+
+    assert window_format("") == {"type": "text"}

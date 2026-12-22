@@ -36,6 +36,10 @@ These helpers need skills version 2.0.3 or later. Each skill's README has an exa
 | Immutable artifact receipts and output delivery | `publish_artifact_bundle`, `publish_files`, and stock publication blocks | Select content, required artifacts, and optional presentation |
 | File snapshots and restoration | Existing `capture_file` / `materialize_file` | Select authorized sources and domain size/format limits |
 | Atomic JSON/text/bytes, config merging, object JSON reads, and standard timestamps | SDK/common file and blueprint-support helpers | Produce domain values and retain domain-specific publication ordering and link checks |
+| One prompt that returns checked JSON | `mn_sdk.blueprint.models.prompt_json` | Declare the answer's schema and write the prompt |
+| Approvals that a service checks each cycle | `mn_sdk.blueprint.approvals.poll_approval` | Bind the request ID to the exact reviewed content |
+| Goal updates between co-workers | `mn_sdk.blueprint.services.publish_goal_update` and `read_goal_updates` | Choose the roles, stages and wording |
+| Quotations from a source | `mn_grounded_output_skill.quotable_passages` | Let the model choose passage numbers, never retype text |
 | Cancellation, deadlines, retries, effect reconciliation, and lifecycle | Existing common block execution/checkpoint/capability APIs | Check cancellation between domain work and retain approval policy |
 
 `@/examples/sample_inputs` is a blueprint-root reference. Staging updates config

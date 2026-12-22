@@ -4,6 +4,7 @@ import importlib
 import json
 from pathlib import Path
 import shutil
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -138,3 +139,16 @@ def test_native_block_claims_ui_saves_real_protocol_output_and_cleans_listeners(
         assert lease["stream_id"] == stream_ids[0]
     else:
         assert lease is None
+
+
+def test_the_report_follows_new_windows_so_a_cancelled_run_keeps_it(monkeypatch):
+    from cctv_operator.payloads.domain import service_lifecycle
+
+    session, saved = {"status": "running", "total_captions": 0}, []
+    operator = SimpleNamespace(monitoring=SimpleNamespace(session=lambda: session))
+    block = SimpleNamespace(resources={"operator": operator})
+    monkeypatch.setattr(service_lifecycle, "save", lambda *_: saved.append(session["total_captions"]))
+    for total in (0, 0, 1, 1, 3):
+        session["total_captions"] = total
+        assert service_lifecycle.cycle(block, None)["total_captions"] == total
+    assert saved == [0, 1, 3]

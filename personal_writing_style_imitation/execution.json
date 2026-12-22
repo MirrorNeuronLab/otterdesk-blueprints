@@ -24,7 +24,14 @@
             "source": "domain",
             "target": "domain"
           }
-        ]
+        ],
+        "policy": {
+          "filesystem": {
+            "write": [
+              "~/.local/share/otterdesk/writing-style"
+            ]
+          }
+        }
       }
     }
   },

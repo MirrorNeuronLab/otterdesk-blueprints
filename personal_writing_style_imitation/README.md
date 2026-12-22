@@ -43,7 +43,7 @@ Open `versions/ADAPTER_ID/evaluations/EVALUATION_ID/blind-review.json` under the
 
 ## Run through OtterDesk
 
-Use the CLI on the GPU host for private import and training. The Native worker generates from an existing adapter. Its Python environment needs the declared SDK dependencies plus Axolotl and the pinned weights in the host Hugging Face cache. Start the local Job on that host under the same Unix account as the CLI.
+Use the CLI on the GPU host for private import and training. A Run answers a queued request with an existing adapter. The worker's Python environment needs the declared SDK dependencies plus Axolotl and the pinned weights in the host Hugging Face cache. Start the local Job on that host under the same Unix account as the CLI.
 
 ```bash
 python writing_style.py --profile me queue --instruction-file ~/private/instruction.txt
@@ -52,5 +52,11 @@ python writing_style.py --profile me result REQUEST_ID
 ```
 
 Read the result after the Run completes. The workflow publishes a receipt with the request ID, adapter ID, and word count. The source text and result stay in the mode-0700 store. The default path is `~/.local/share/otterdesk/writing-style`. Choose a non-synchronized host directory and set the same store in the Job configuration when overriding the CLI path.
+
+The Run's sandbox opens only the default store. If you use another store, name its folder in `policy.filesystem.write` in `execution.json` as well.
+
+On Linux this sandbox has no GPU devices yet, so a Run can't load Gemma. Use the `generate` command for real writing.
+
+Add `--fake-llm` to test the workflow without the model. The Run still needs an active adapter and a queued request, and it reports `simulated: true`. It saves no writing and leaves the request queued.
 
 Run the deterministic suite with `python -m unittest discover -s tests`. Live training uses the configured GPU and local model weights.

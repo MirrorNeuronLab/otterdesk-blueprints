@@ -295,6 +295,45 @@ class WritingStyleTest(unittest.TestCase):
         self.assertEqual(first, {"adapter": "first", "text": "One two", "words": 2})
         self.assertEqual(writing.request_result(self.profile, key), first)
 
+    def test_the_store_is_found_when_home_is_the_worker_workspace(self):
+        account = SimpleNamespace(pw_dir=str(self.root))
+        with (
+            patch.dict("os.environ", {"HOME": "/worker/job"}),
+            patch("payloads.domain.store.pwd.getpwuid", return_value=account),
+        ):
+            self.assertEqual(profile_directory("~/private", "writer"), self.profile)
+
+    def test_a_simulated_run_leaves_the_request_for_the_real_writer(self):
+        from payloads.domain import host_operation
+
+        root = self.mock_adapter("adapter-one", "data")
+        activate(self.profile, "versions", root.name)
+        key = writing.queue_request(
+            self.profile, "Announce the fair.", draft=False, max_words=20
+        )
+        committed = {}
+        block = SimpleNamespace(
+            check=lambda: None,
+            store=SimpleNamespace(
+                commit=lambda name, value, *, kind: committed.update({name: value})
+            ),
+        )
+        config = {"writing_style": {"store": str(self.root / "private")}}
+        with (
+            patch.object(host_operation, "load_runtime_config", return_value=config),
+            patch.object(host_operation, "fake_llm_mode_enabled", return_value=True),
+            patch.object(
+                writing.LocalGemma, "load", side_effect=AssertionError("loaded")
+            ),
+        ):
+            result = host_operation.generate_writing(
+                block, {"profile": "writer", "request_id": key}
+            )["result"]
+        self.assertEqual(result["adapter"], "adapter-one")
+        self.assertTrue(result["simulated"])
+        self.assertEqual(committed["writing-receipt.json"], result)
+        self.assertFalse((self.profile / "requests" / f"{key}.result.json").exists())
+
     def test_evaluation_keeps_original_holdout_and_reads_blind_preferences(self):
         self.documents()
         dataset = corpus.import_corpus(self.profile, self.source)["dataset"]
