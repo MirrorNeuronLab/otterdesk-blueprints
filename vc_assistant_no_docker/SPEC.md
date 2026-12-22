@@ -1,4 +1,4 @@
-# VC Assistant (HostLocal) SPEC
+# VC Assistant (Native runner) SPEC
 
 ## What We Want To Achieve
 
@@ -43,7 +43,7 @@ Every scorer registry ID resolves to a distinct stock block binding and domain h
 
 The workflow groups first-level input subfolders as companies. Loose files are grouped by inferred company names from filenames or document text. Public research is constrained to privacy-safe queries based on company names, product categories, domains, and public claims.
 
-The online research layer uses `web_browser_skill` as its only browser capability. Standard mode performs provider discovery, readable plain-text extraction, bounded retries, throttling, and adaptive local engine selection; explicit deep mode renders JavaScript-heavy public sources such as Crunchbase through a deterministic, policy-governed `agent-browser` actuator. MirrorNeuron remains the planner. The browser layer owns session/domain policy, approval gates, per-run audit records, and bounded artifacts; it does not expose eval, arbitrary JavaScript, uploads, profiles, clipboard access, raw CDP, or agent-browser's autonomous chat loop. The workflow records source status, snippets, warnings, and blocked/login/robots outcomes rather than bypassing access controls. Changed company packets, per-company research agents, and numerical method scorers run with bounded parallel workers while outputs remain ordered by stable company slug.
+The online research layer uses `web_browser_skill` as its only browser capability. The skill's browser runs in the `web-browser` microservice, outside the sandboxes, and the research steps have no other way to a website. Standard mode performs provider discovery, readable plain-text extraction, bounded retries, throttling, and adaptive engine selection; explicit deep mode renders JavaScript-heavy public sources such as Crunchbase through a deterministic, policy-governed `agent-browser` actuator. MirrorNeuron remains the planner. The browser layer owns session/domain policy, approval gates, per-run audit records, and bounded artifacts; it does not expose eval, arbitrary JavaScript, uploads, profiles, clipboard access, raw CDP, or agent-browser's autonomous chat loop. The workflow records source status, snippets, warnings, and blocked/login/robots outcomes rather than bypassing access controls. Changed company packets, per-company research agents, and numerical method scorers run with bounded parallel workers while outputs remain ordered by stable company slug.
 
 Actor-style LLM analysis uses MirrorNeuron's logical `default` model. The
 primary profile sets `install_mode` to `cluster_provided` so the runtime owns
@@ -200,7 +200,7 @@ receipts. Required company files, source subjects and watch state precede termin
 delivery. Batch review and final report data freeze before writes, preserving
 known responses, health/elapsed values and byte identity across delivery retries.
 Logical public names are relative. The SDK verifies files and receipts before
-run/output-folder delivery; Core handles declared OpenShell exports when selected.
+run/output-folder delivery.
 All selected reviews use the same Core-owned run allowance. Legacy runtime-context
 and local-budget loaders are removed; workflow-state files are inspection views.
 Domain formulas and StepSpec joins remain intact. Metadata traces preserve local
@@ -353,6 +353,6 @@ Use the matching company and run evidence through existing Job retrieval. Keep p
 
 The workers build the company queue from fingerprints and watch state. The seven valuation methods run the same deterministic Python rules in both placements. Cost-to-Duplicate uses the shared scoring-framework skill’s evidence threshold.
 
-All 21 Python workers use the stock `HostLocal` worker. The SDK prepares a native Python environment on the submitting computer and proxies the worker through Core’s HostLocal supervision. Public research follows the declared time limits and browser policy. The selected OCR, browser and model providers supply their own runtime services.
+All 21 Python workers use the stock `Native runner` worker. The SDK prepares a native Python environment on the submitting computer and proxies the worker through Core’s Native runner supervision. Public research follows the declared time limits and browser policy. The selected OCR, browser and model providers supply their own runtime services.
 
 The pinned research and publication motifs own the corresponding workflow edges. The SDK domain-operation block owns each specialist invocation. Domain hooks retain the screening rules, provenance checks and report layout.

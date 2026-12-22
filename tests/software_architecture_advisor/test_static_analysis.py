@@ -76,7 +76,7 @@ def test_focused_plan_has_no_inventory_model_scans_and_preserves_phase_barriers(
     from native_test_support import initializer, planner
     from domain.catalog_store import CatalogStore
     from native_test_support import publish
-    from handoff_test_support import review_task
+    from review_test_support import review_task
     from test_catalog_review import fake
     monkeypatch.setenv('MN_WORKFLOW_RUN_ID','focused-fixture')
     monkeypatch.setenv('MN_JOB_SHARED_STORAGE_ROOT',str(tmp_path/'submission'))
@@ -197,7 +197,7 @@ def test_provider_failures_stop_spending_and_publish_static_review(tmp_path, mon
     from native_test_support import initializer, planner
     from native_test_support import publish
     from domain.catalog_store import CatalogStore
-    from handoff_test_support import review_task
+    from review_test_support import review_task
     monkeypatch.setenv('MN_WORKFLOW_RUN_ID','provider-fail-fixture')
     monkeypatch.setenv('MN_JOB_SHARED_STORAGE_ROOT',str(tmp_path/'submission'))
     monkeypatch.setattr('domain.catalog_planning.prepare_gateway',lambda _: {'api_base':'http://gateway:4000/v1','model':'default','catalog_id':'fixture','node':'fixture'})

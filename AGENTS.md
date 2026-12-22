@@ -161,7 +161,7 @@ bounded run artifact such as `web/index.html`, together with the declared
 
 For batch blueprints, a read-only result UI is optional unless the product
 contract explicitly makes it authoritative. An optional UI must not be an
-auxiliary workflow entrypoint, HostLocal worker, required service, health gate,
+auxiliary workflow entrypoint, Native worker, required service, health gate,
 or separate environment-preparation target. Do not add SDK/skill dependencies
 solely to start a blueprint-owned proxy process. Write the authoritative result
 first, then render the UI best-effort; contain rendering and handle-publication

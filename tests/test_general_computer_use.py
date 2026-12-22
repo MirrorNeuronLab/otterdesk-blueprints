@@ -160,7 +160,7 @@ def test_docker_worker_on_local_mac_model_and_memory_contract():
     assert not any(n.get("config", {}).get("runner_module") == "MirrorNeuron.Runner.OpenShell" for n in nodes)
     solve = next(n for n in nodes if n["node_id"] == "solve_task__block_solve_task_specialist")["config"]
     companion = next(n["config"] for n in nodes if n["node_id"] == "connect_mac__block_connect_mac_specialist")
-    assert companion["runner_module"] == "MirrorNeuron.Runner.HostLocal"
+    assert companion["runner_module"] == "MirrorNeuron.Runner.Native"
     assert companion["workdir"] == "/sandbox/job/runtime" and companion["max_attempts"] == 1
     assert solve["workdir"] == "/mn/job/runtime"
     workflow = package.document("workflow")

@@ -11,9 +11,9 @@
   "agents": { "registry": {} },
   "defaults": {
     "worker": {
-      "uses": "mn-agents.worker.python_host@1",
+      "uses": "mn-motifs.worker_python_native@1",
       "with": {
-        "stereotype": ["blueprint_host_worker", "internal_write_worker"],
+        "stereotype": ["blueprint_native_worker", "internal_write_worker"],
         "upload_paths": [{ "source": "domain", "target": "domain" }],
         "upload_path": "domain",
         "upload_as": "domain"

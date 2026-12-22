@@ -71,7 +71,7 @@ click. This desktop issue is recorded, not fixed by blueprint content.
 
 | Blueprint | Verified experience so far | Remaining evidence |
 | --- | --- | --- |
-| General Assistant | Welcome at both widths; final real help reply with no draft changes. Sample launch attempted. | Preparation fails at HostLocal Python environments with `MN_EXECUTION_FAILED`; completed work and final explanation unavailable. Help still treats default inputs as configured and implies it can proceed. |
+| General Assistant | Welcome at both widths; final real help reply with no draft changes. Sample launch attempted. | Preparation fails at Native Python environments with `MN_EXECUTION_FAILED`; completed work and final explanation unavailable. Help still treats default inputs as configured and implies it can proceed. |
 | CCTV Operator | Welcome and secure-source setup inspected. | Setup messaging was unavailable and Job definition submission failed with `MN_NODE_UNAVAILABLE`; normal workflow and observation review remain unverified. |
 | Drug Discovery Research Assistant | Welcome and real help inspected; no draft changes. Preparation reached terminal `MN_NODE_UNAVAILABLE`. | Help requests another confirmation of the default task. A started cycle, actual result and explanation remain unverified. |
 | Architecture Advisor | Welcome at both widths; final real help with no draft changes. Preparation reached terminal `MN_NODE_UNAVAILABLE`. | Help still requests a pasted source path. Completed review and explanation are unavailable. |
@@ -133,7 +133,7 @@ catalog run green.
 
 ## Remaining boundary
 
-Healthy node inventory did not resolve owner submission or HostLocal environment
+Healthy node inventory did not resolve owner submission or Native runner environment
 preparation failures. The desktop's active-run guard answered Microduck's state
 question without dispatching it to the running service; Financial Advisor's
 completed dispatches provide a positive control for that observer. The generic

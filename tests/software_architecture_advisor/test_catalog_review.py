@@ -157,7 +157,7 @@ def test_supplied_counterexample_requires_visible_exact_citations(architecture_p
 
 
 def execute_round(ctx, ref, decision, model=fake):
-    from handoff_test_support import review_task
+    from review_test_support import review_task
 
     done = set()
     for node in decision["child_plan"]["steps"]:
@@ -166,7 +166,7 @@ def execute_round(ctx, ref, decision, model=fake):
         done.add(node["id"])
 
 
-def test_block_uses_real_admissions_core_plans_and_verified_terminal_handoff(run, monkeypatch):
+def test_block_uses_real_admissions_plans_and_verified_terminal_output(run, monkeypatch):
     from mn_sdk.blueprints import compile_blueprint, read_blueprint, resolve_config
     from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
     from mn_sdk.integrations.block_worker import run as run_block
@@ -212,8 +212,7 @@ def test_block_uses_real_admissions_core_plans_and_verified_terminal_handoff(run
     tasks = first.outputs["child_plan"]["steps"]
     assert tasks and all(t["input"]["context"]["version"] == "mn.committed_json/v1" for t in tasks)
     assert CatalogStore(root).usage()["catalog_models"] == len(tasks)
-    # Existing handoff simulation exercises exact frozen source and result
-    # receipts; the model is synthetic and no live gateway/sandbox is contacted.
+    # The model is synthetic and no live gateway is contacted.
     execute_round(ctx, tasks[0]["input"]["context"], first.outputs)
     assert len(CatalogStore(root).results()) == len(tasks)
     saved = CatalogStore(root).read("catalog/context.json")
@@ -599,7 +598,7 @@ def test_model_choices_provider_settings_and_frozen_run(run):
 def test_immutable_review_blocks_invalid_model_response_and_continues(run, response):
     from native_test_support import planner
     from domain.catalog_store import CatalogStore
-    from handoff_test_support import review_task
+    from review_test_support import review_task
     ctx, ref = run
     decision = planner(ctx, {'context': ref, '_child': {'revision': 0}})
     first, second = decision['child_plan']['steps'][:2]
@@ -622,7 +621,7 @@ def test_immutable_review_blocks_invalid_model_response_and_continues(run, respo
 def test_immutable_review_records_provider_failure_without_secret(run):
     from native_test_support import planner
     from domain.catalog_store import CatalogStore
-    from handoff_test_support import review_task
+    from review_test_support import review_task
     ctx, ref = run
     node = planner(ctx, {'context': ref, '_child': {'revision': 0}})['child_plan']['steps'][0]
     def unavailable(prompt):
@@ -640,15 +639,15 @@ def test_immutable_review_input_integrity_failure_still_raises(run, monkeypatch)
     from mn_sdk_common.committed_artifacts import CommittedJsonStore
     ctx, ref = run
     node = planner(ctx, {'context': ref, '_child': {'revision': 0}})['child_plan']['steps'][0]
-    def corrupted(reference):
+    def corrupted(reference, **kwargs):
         raise ValueError('artifact digest mismatch')
-    monkeypatch.setattr('domain.sandbox_review.resolve_input', corrupted)
+    monkeypatch.setattr('domain.sandbox_review.resolve_committed', corrupted)
     with pytest.raises(ValueError, match='artifact digest mismatch'):
         review_admitted(BlockContext(store=CommittedJsonStore(ctx['run_dir']), invocation_id='corrupt',
             revision='test', resources={'llm':fake}), {'review_input':node['input']['review_input']})
 
 
-def test_prepared_gateway_uses_sdk_owner_route_without_persisting_credentials(architecture_paths, monkeypatch):
+def test_prepared_gateway_uses_the_workers_own_route_without_persisting_credentials(architecture_paths, monkeypatch):
     from types import SimpleNamespace
     from domain.opencode_models import prepare_gateway
     calls = []
@@ -661,7 +660,7 @@ def test_prepared_gateway_uses_sdk_owner_route_without_persisting_credentials(ar
     monkeypatch.setattr('domain.opencode_models.ensure_runtime_model', prepare)
     descriptor = prepare_gateway({'model':'mn/default'})
     assert calls == [('llm','default',{'provider':'docker_model_runner'})]
-    assert descriptor == {'api_base':'http://owner:4000/v1','model':'__mn_owner__/owner/exact-route',
+    assert descriptor == {'api_base':'http://mn-litellm-proxy:4000/v1','model':'__mn_owner__/owner/exact-route',
                           'catalog_id':'fixture','node':'owner'}
     assert 'private-key' not in json.dumps(descriptor)
     def missing(*args, **kwargs):
@@ -673,16 +672,16 @@ def test_prepared_gateway_uses_sdk_owner_route_without_persisting_credentials(ar
 
 
 @pytest.mark.parametrize('invalid_json', [False, True])
-def test_sandbox_usage_is_published_by_owner_once_after_reconciliation_replay(run, monkeypatch, invalid_json):
+def test_review_usage_is_published_by_the_planner_once_after_reconciliation_replay(run, monkeypatch, invalid_json):
     from types import SimpleNamespace
     from native_test_support import planner
     from domain.catalog_store import CatalogStore
-    from handoff_test_support import review_task
+    from review_test_support import review_task
     from mn_sdk.job_analysis import usage_totals
     ctx, ref = run
     node = planner(ctx, {'context':ref,'_child':{'revision':0}})['child_plan']['steps'][0]
-    original_bytes = Path.read_bytes
-    monkeypatch.setattr(Path, 'read_bytes', lambda path: b'openshell-sandbox' if str(path)=='/proc/1/cmdline' else original_bytes(path))
+    monkeypatch.setattr('domain.sandbox_review.prepare_gateway', lambda settings: {
+        'api_base':'http://gateway:4000/v1','model':'default','catalog_id':'fixture','node':'fixture'})
     calls = []
     def invoke(request):
         calls.append(request)

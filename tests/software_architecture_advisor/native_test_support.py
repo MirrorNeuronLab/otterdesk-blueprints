@@ -193,7 +193,7 @@ def review_work(context, work, *, llm_client):
     from domain.catalog_store import CatalogStore
     from domain.catalog_planning import catalog_settings
     from domain.review_admission import admit
-    from handoff_test_support import review_task
+    from review_test_support import review_task
 
     block = block_context(context)
     store = CatalogStore(block.store.run_dir)

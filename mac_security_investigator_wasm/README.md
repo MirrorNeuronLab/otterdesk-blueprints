@@ -73,7 +73,7 @@ The guest chooses only the observation length. The executor's
 `mn-wit-local-connections` package binds `macos-logs.observe` to the
 `syspolicyd` and `amfid` scope, its message fragments and the 4 MiB output
 cap. It also names the host epoch from the Mac's host name and user ID, as the
-HostLocal blueprint does. Install that package, the native SDK and the
+Native runner blueprint does. Install that package, the native SDK and the
 `mirrorneuron-macos-logs-skill`, `mirrorneuron-temporal-graph-skill` and
 `mirrorneuron-web-report-skill` wheels on the Mac that runs the Job. The
 temporal-graph skill keeps the Job history in its scoped SQLite ledger.
@@ -83,7 +83,7 @@ added as Markdown in the Job's source context, so Chat can find it. The saved
 evidence stays the claim authority. A retried capture reuses its committed
 window, and a retried publication reuses the sealed assessment.
 
-This package assesses live observations only. The HostLocal blueprint's
+This package assesses live observations only. The Native runner blueprint's
 retrospective analysis of startup snapshots needs history queries that the
 temporal-graph WIT interface does not export. That blueprint keeps it.
 
@@ -103,7 +103,7 @@ python3.12 scripts/rebuild_blueprint_wit.py mac_security_investigator_wasm \
 
 The catalog test prepares the package with the native `mn-sdk`, runs all four
 steps through the MirrorNeuron Wasmtime runner with test-owned skill providers,
-and compares the records, assessment and report with the HostLocal blueprint.
+and compares the records, assessment and report with the Native runner blueprint.
 
 ```bash
 python3.12 -m pytest tests/test_mac_security_investigator_wasm.py -q

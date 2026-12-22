@@ -477,7 +477,7 @@ def test_manifest_runtime_nodes_carry_default_config_for_batch_sandbox(tmp_path,
         / "docker_worker"
         / "Dockerfile"
     ).read_text(encoding="utf-8")
-    assert "w3m" in dockerfile
+    assert "apt-get" not in dockerfile
     assert "requirements.txt" in dockerfile
     assert "local-requirements.txt" in dockerfile
     assert "mirrorneuron: skill-dependencies" in dockerfile
@@ -1550,7 +1550,7 @@ def test_vc_agents_are_llm_backed_and_selected_for_actor_reviews():
     ("variant", "runner_module"),
     [
         ("vc_assistant_docker", "MirrorNeuron.Runner.DockerWorker"),
-        ("vc_assistant_no_docker", "MirrorNeuron.Runner.HostLocal"),
+        ("vc_assistant_no_docker", "MirrorNeuron.Runner.Native"),
     ],
 )
 def test_vc_compiled_steps_assign_explicit_reusable_agents(variant, runner_module):
@@ -2305,7 +2305,7 @@ def test_actor_metadata_compaction_preserves_memory_and_retrieved_rag_bodies():
     assert 'padding' not in final
 
 
-@pytest.mark.parametrize("driver", ["docker_worker", "host_local"])
+@pytest.mark.parametrize("driver", ["docker_worker", "native"])
 def test_vc_early_heuristic_filtering_writes_score_only_company_reports(
     tmp_path, monkeypatch, driver
 ):

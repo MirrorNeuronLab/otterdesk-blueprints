@@ -1,6 +1,6 @@
 # OtterDesk Blueprint Catalog Specification
 
-Python workers use Python 3.12, matching the MirrorNeuron runtime and SDK. Python base images select 3.12; CUDA, ROS Jazzy, and OpenShell images verify that minor during their build. The ROS detector retains PyTorch 2.7.1 and CUDA 12.8 through matching Python 3.12 wheels.
+Python workers use Python 3.12, matching the MirrorNeuron runtime and SDK. Python base images select 3.12; CUDA and ROS Jazzy images verify that minor during their build. The ROS detector retains PyTorch 2.7.1 and CUDA 12.8 through matching Python 3.12 wheels.
 
 ## Output folders and conversation sources
 
@@ -58,7 +58,7 @@ Catalog development scripts live in `scripts/`.
 `scripts/create_blueprint.sh -n <name>` requires a name and creates a public
 `MirrorNeuronLab/mn-blueprint-<name>` repository on `main`, with an MIT-licensed
 starter from `templates/blueprint/`. The canonical starter has one bounded
-stock HostLocal domain-operation step returning an empty object. It requires
+stock Native runner domain-operation step returning an empty object. It requires
 no GPU, inputs or domain actions and makes no workflow model calls. Standard
 Chat/MCP supervision is declared separately; memory and RAG start disabled.
 Creation pushes the initial blueprint commit, stages its submodule pin, and
@@ -131,7 +131,7 @@ shared agent lifecycle composition.
   registry mappings.
 - `payloads/runtime/` is limited to config/context/service preparation,
   lifecycle/observability, persistence, finalization, and failure handling.
-- Docker, host, OpenShell, or Beam payload assets stay in explicit sibling
+- Docker, host or Beam payload assets stay in explicit sibling
   payload directories.
 
 Core expands logical steps to generated boundary controls. Domain agents never
@@ -326,15 +326,13 @@ The MCP-enabled packages require the coordinated SDK family from `1.3.61.dev12` 
 
 ## Block composition ownership
 
-Each blueprint can select OpenShell explicitly for compatible workers; it is
-optional and does not change other workers' defaults. Selected Python block
-workers use the stock SDK handler and Core artifact handoff v1, with the
-blueprint's image/uploads and least-privilege policy. SDK/Core own private input
-staging, nested committed-artifact transport, validation, receipt publication and
-dispatch fencing. Domain hooks retain product policy and common-store APIs.
-Blueprints must not implement transport wrappers or mount the owner run store
-writable in an isolated worker. Host, Docker and native/service choices remain
-available. `tests/test_catalog_openshell.py` guards the selected catalog bindings.
+Each worker runs in the sandbox of its runner: Native and Wasm workers in
+Anthropic's sandbox-runtime, Docker workers in NVIDIA OpenShell. A blueprint
+declares one policy format for both and requests the least access that the step
+needs. The compiler rejects a rule that the runner cannot enforce. SDK/Core own
+storage access, validation, receipt publication and dispatch fencing. Domain hooks
+retain product policy and common-store APIs. Work that needs broader access runs
+as a microservice or a host skill, not in a worker with a wide policy.
 SDK file publishers retain relative public names, immutable receipts and explicit
 required/optional policy. Matching Core separates private logical outputs from
 declared transport storage and delivers exports only when `export_outputs` is

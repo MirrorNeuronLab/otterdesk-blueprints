@@ -363,31 +363,51 @@
           "write_company_reports",
           "publish_batch_summary"
         ],
-        "uses": "mn-motifs.worker_python_host@1",
+        "uses": "mn-motifs.worker_python_native@1",
         "with": {
           "stereotype": [
-            "blueprint_host_worker"
+            "blueprint_native_worker"
           ],
           "motifs": [
             "mn-motifs.entity_queue@1"
           ],
           "resume_from_checkpoint": true,
-          "workdir": "/sandbox/job"
+          "workdir": "/sandbox/job",
+          "policy": {
+            "network": {
+              "services": [
+                "core",
+                "context",
+                "models"
+              ]
+            }
+          }
         }
       },
       {
         "steps": [
+          "plan_public_research",
           "collect_public_research"
         ],
-        "uses": "mn-motifs.worker_python_host@1",
+        "uses": "mn-motifs.worker_python_native@1",
         "with": {
           "side_effect": "network_read",
           "environment": {
-            "W3M_BROWSER_MAX_CHARS": "6000",
-            "W3M_BROWSER_TIMEOUT_SECONDS": "12",
             "WEB_BROWSER_MAX_CHARS": "12000",
             "WEB_BROWSER_RESPECT_ROBOTS": "true",
             "WEB_BROWSER_TIMEOUT_SECONDS": "20"
+          },
+          "policy": {
+            "network": {
+              "services": [
+                "core",
+                "context",
+                "models"
+              ],
+              "microservices": [
+                "web-browser"
+              ]
+            }
           }
         }
       },

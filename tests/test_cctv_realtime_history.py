@@ -14,6 +14,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from cctv_operator.payloads.domain.caption_store import CaptionStore
+from cctv_operator.payloads.domain.history_encoder import CameraEmbeddings
 from cctv_operator.payloads.domain.video_questions import VideoQuestions
 from cctv_operator.payloads.domain.visual_history import CameraHistory, VisualHistory, search_interval
 
@@ -178,7 +179,8 @@ async def test_history_answer_prefers_matching_image_and_rejects_changed_bytes(t
         await questions._review("Red coat?", result)
 
 
-@pytest.mark.skipif(not os.environ.get("CCTV_TEST_MEMBRANE_BINARY"), reason="Opt-in native Membrane and model gate")
+@pytest.mark.skipif(not (os.environ.get("CCTV_TEST_MEMBRANE_BINARY") and os.environ.get("CCTV_TEST_VIDEO_URL")),
+                    reason="Opt-in native Membrane and video service gate")
 def test_native_image_index_then_past_hour_recall(tmp_path, monkeypatch):
     root = (tmp_path / "membrane").resolve()
     root.mkdir()
@@ -200,7 +202,7 @@ def test_native_image_index_then_past_hour_recall(tmp_path, monkeypatch):
         save(store, "green-coat", now - timedelta(minutes=20), "green")
         for minute in range(1, 14):
             save(store, f"recent-{minute}", now - timedelta(minutes=minute))
-        history = VisualHistory(CONFIG, store)
+        history = VisualHistory(CONFIG, store, embeddings=CameraEmbeddings(os.environ["CCTV_TEST_VIDEO_URL"]))
         for _ in range(17):
             assert history.index_next()
         assert not history.index_next()

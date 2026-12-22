@@ -51,15 +51,15 @@ def test_remote_default_is_projected_to_the_gateway_without_local_llm_preparatio
     assert environment.get("MN_RUNTIME_MODEL_MANAGED") != "1"
 
 
-def test_opencode_remote_default_uses_the_advertised_gateway_host(monkeypatch):
+def test_opencode_remote_default_uses_the_workers_own_gateway(monkeypatch):
     from domain.opencode_models import prepare_gateway
     monkeypatch.setenv("MN_LLM_PROVIDER", "litellm")
     monkeypatch.setenv("MN_LLM_API_BASE", "http://mn-litellm-proxy:4000/v1")
-    monkeypatch.setenv("MN_SELECTED_RUNTIME_NODE", "mirror_neuron@10.0.4.27")
+    monkeypatch.setenv("MN_DOCKER_WORKER", "1")
+    monkeypatch.setenv("MN_LITELLM_GATEWAY_INTERNAL_API_BASE", "http://host.openshell.internal:4000/v1")
     def unexpected_prepare(*args, **kwargs):
         pytest.fail("A remote provider must not prepare a local LLM")
     monkeypatch.setattr("mn_sdk.model_access.runtime._prepare_managed_binding", unexpected_prepare)
     descriptor = prepare_gateway({"model": "mn/default"})
-    assert descriptor["api_base"] == "http://10.0.4.27:4000/v1"
+    assert descriptor["api_base"] == "http://host.openshell.internal:4000/v1"
     assert descriptor["model"] == "default"
-    assert descriptor["node"] == "mirror_neuron@10.0.4.27"

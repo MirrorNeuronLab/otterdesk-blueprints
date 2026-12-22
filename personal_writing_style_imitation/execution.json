@@ -5,7 +5,7 @@
   },
   "defaults": {
     "worker": {
-      "uses": "mn-agents.worker.python_host@1",
+      "uses": "mn-motifs.worker_python_native@1",
       "with": {
         "pass_env": [
           "CUDA_VISIBLE_DEVICES",
@@ -13,7 +13,7 @@
           "HF_HUB_CACHE"
         ],
         "stereotype": [
-          "blueprint_host_worker",
+          "blueprint_native_worker",
           "internal_write_worker"
         ],
         "timeout_seconds": 900,

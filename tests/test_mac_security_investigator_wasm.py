@@ -1,4 +1,4 @@
-"""Run the Wasmtime Mac investigator end to end and compare it with the HostLocal blueprint."""
+"""Run the Wasmtime Mac investigator end to end and compare it with the Native runner blueprint."""
 from datetime import datetime, timedelta, timezone
 import json
 import os

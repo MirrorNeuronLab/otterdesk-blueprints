@@ -188,7 +188,14 @@ def test_source_contract_compiles_docker_and_resolvable_workers(modules):
         assert key not in {s["id"] for s in source["workflow"]["steps"]}
         assert callable(importlib.import_module(record["handler"]).run)
     groups = json.loads((BLUEPRINT / "execution.json").read_text())["workers"]["groups"]
-    assert all(set(g["python_placements"]) == {"docker_worker", "host_local"} for g in groups)
+    assert set(groups[0]["python_placements"]) == {"docker_worker", "native"}
+    # Only intake downloads the public sample. The steps that read a case can't reach a website.
+    hosts = {
+        node["node_id"].split("__")[0]: node["config"]["policy"]["network"].get("hosts")
+        for node in compiled["agents"]["nodes"]
+        if node.get("config", {}).get("runner_module")
+    }
+    assert {step for step, allowed in hosts.items() if allowed} == {"prepare_case_sources"}
     worker_runners = {
         node["config"]["runner_module"]
         for node in compiled["agents"]["nodes"]

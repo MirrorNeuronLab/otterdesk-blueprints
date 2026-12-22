@@ -22,7 +22,14 @@
             "target": "domain"
           }
         ],
-        "workdir": "/app"
+        "workdir": "/app",
+        "policy": {
+          "filesystem": {
+            "read": [
+              "/app"
+            ]
+          }
+        }
       }
     }
   },

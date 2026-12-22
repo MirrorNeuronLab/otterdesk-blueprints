@@ -255,7 +255,7 @@ def test_compiled_workflow_uses_motifs_and_wasm_workers(prepared):
     # Auto-fix adds one SDK advisor: it only chooses retry or abort for a
     # failed step, on the Python host, with no component, skills or grants.
     advisor = workers.pop("mn_auto_fix_advisor")
-    assert advisor["runner_module"] == "MirrorNeuron.Runner.HostLocal"
+    assert advisor["runner_module"] == "MirrorNeuron.Runner.Native"
     assert not {"wasm_component", "wasm_agent", "wit_skills", "wasm_capabilities"} & set(advisor)
     assert manifest["workflow"]["auto_fix"]["actions"] == ["retry", "abort"]
     assert {w["runner_module"] for w in workers.values()} == {"MirrorNeuron.Runner.Wasmtime"}

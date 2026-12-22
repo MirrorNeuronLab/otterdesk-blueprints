@@ -39,6 +39,7 @@
       "convert_scan": {
         "uses": "mn-agents.worker.python_docker@1",
         "with": {
+          "policy": { "filesystem": { "read": ["/app"] } },
           "docker_worker_image": "docker_worker",
           "build_context": ".",
           "dockerfile": "docker_worker/Dockerfile",

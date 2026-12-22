@@ -31,7 +31,7 @@ def test_replacement_compiles_with_native_ownership_and_secure_setup():
     assert nodes["realtime_vlm"]["config"]["runner_module"] == "MirrorNeuron.Runner.DockerCompose"
     assert nodes["camera_operator"]["config"]["environment"]["MN_WORKFLOW_STEP_HANDLER"] == "mn_sdk.integrations.block_auxiliary"
     operator = nodes["camera_operator"]
-    assert operator["config"]["runner_module"] == "MirrorNeuron.Runner.HostLocal"
+    assert operator["config"]["runner_module"] == "MirrorNeuron.Runner.Native"
     assert "network_mode" not in operator["config"]
     assert {port["label"] for port in operator["resources"]["ports"]} == {"web_ui", "cctv_operator_mcp"}
     assert source["requirements"]["gpu"]["enforcement"] == "hard"
@@ -40,9 +40,19 @@ def test_replacement_compiles_with_native_ownership_and_secure_setup():
     config = resolve_config(package).data
     assert config["video_source"]["uri"] == ""
     assert config["video_source"]["count"] == 1
-    assert config["vlm"]["base_url"] == "http://otterdesk-cctv-vlm:8000"
     assert config["source_context"]["enabled"] is True
-    assert any(package.startswith("sentence-transformers") for package in operator["config"]["python_environment"]["packages"])
+    # Cameras, model weights and NVIDIA stay behind the one service the sandbox may call.
+    assert nodes["realtime_vlm"]["config"]["microservice"] == {"name": "cctv-video"}
+    assert operator["config"]["policy"] == {"network": {"services": ["core", "context"], "microservices": ["cctv-video"]}}
+    assert not any(package.startswith(("av", "torch", "sentence-transformers"))
+                   for package in operator["config"]["python_environment"]["packages"])
+    project = yaml.safe_load((ROOT / "payloads/vss/compose.yaml").read_text())
+    video = project["services"]["video"]
+    assert video["networks"]["runtime"]["aliases"] == ["mirror-neuron-cctv-video"]
+    assert video["image"].startswith("localhost/") and "${MN_COMPOSE_CONTEXT_DIGEST" in video["image"]
+    assert video["read_only"] and video["cap_drop"] == ["ALL"]
+    assert all(port.startswith("127.0.0.1:") for service in project["services"].values() for port in service["ports"])
+    assert all(volume["external"] for volume in project["volumes"].values())
     for guide in [source["metadata"]["setup_guide"], source["metadata"]["init_config_review"]]:
         fields = {field["path"]: field for field in guide["fields"]}
         assert fields["inputs.payload.monitoring_goal"]["type"] == "textarea"

@@ -90,8 +90,13 @@ def test_catalog_compiles_local_capture_and_scoped_wasm_history():
             assert worker["runner_module"] == "MirrorNeuron.Runner.Wasmtime"
             assert worker["wit_skills"] == ["temporal_graph_skill"]
             assert set(worker["wasm_capabilities"]) == {"artifacts.read", "artifacts.import-block", "artifacts.commit-json", "skill.temporal-graph.ingest-scan"}
+        elif worker["environment"]["MN_WORKFLOW_STEP_ID"] == "capture_mac_evidence":
+            # macOS refuses to read its log inside a sandbox, so the host's skill does.
+            assert worker["runner_module"] == "MirrorNeuron.Runner.Wasmtime"
+            assert "skill.macos-logs.observe" in worker["wasm_capabilities"]
         else:
-            assert worker["runner_module"] == "MirrorNeuron.Runner.HostLocal"
+            assert worker["runner_module"] == "MirrorNeuron.Runner.Native"
+            assert worker["policy"] == {"network": {"services": ["core", "context"]}}
             assert worker["environment"]["MN_WORKFLOW_STEP_HANDLER"] == "mn_sdk.integrations.block_worker"
             assert worker["idempotent"] is True
             assert worker["safe_to_retry"] is True

@@ -1,11 +1,12 @@
 """Render accepted Office sources to PDF inside the OCR worker."""
 
-import os
 import signal
 import subprocess
 import tempfile
 import time
 from pathlib import Path
+
+from mn_sdk.common.processes import signal_process_group
 
 
 class DocumentInputError(ValueError):
@@ -77,7 +78,7 @@ def render_office(source: Path, *, check, max_bytes: int) -> bytes:
         finally:
             if process.poll() is None:
                 try:
-                    os.killpg(process.pid, signal.SIGKILL)
+                    signal_process_group(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass  # The process exited between poll and kill.
                 process.wait()

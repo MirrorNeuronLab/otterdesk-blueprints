@@ -12,7 +12,7 @@ and the MirrorNeuron Wasmtime runner.
   macOS-logs, temporal-graph and web-report Python providers sat behind the
   test host, with a recorded log stream in place of `/usr/bin/log`. On the
   same log bytes the records, assessment and report document equalled the
-  HostLocal blueprint's. Retried capture and publication replayed their
+  Native runner blueprint's. Retried capture and publication replayed their
   committed results.
 - `cargo test` covered the review rules, timestamp handling, redaction and
   evidence caps.

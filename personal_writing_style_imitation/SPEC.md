@@ -10,7 +10,7 @@ Group related file stems, draft groups, and mail threads before splitting. Join 
 
 ## Execution boundary
 
-The HostLocal block runs on the GPU Job host. Document conversion and Axolotl subprocess execution use the operator’s local Python sandbox and private data directory. The CLI uses the existing Axolotl installation and pre-cached model. Runtime inputs accept only local queue identifiers. The platform handles execution and completion.
+The Native runner block runs on the GPU Job host. Document conversion and Axolotl subprocess execution use the operator’s local Python sandbox and private data directory. The CLI uses the existing Axolotl installation and pre-cached model. Runtime inputs accept only local queue identifiers. The platform handles execution and completion.
 
 Training and generation require an NVIDIA CUDA device with at least 64 GiB per device. Use Gemma 4 E4B IT, BF16 LoRA, frozen multimodal encoders and assistant-only loss. Smoke and full training use separate output and data-cache paths. An atomic pointer update activates a complete adapter after the training checks pass.
 

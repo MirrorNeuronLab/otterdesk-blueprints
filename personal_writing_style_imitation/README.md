@@ -43,7 +43,7 @@ Open `versions/ADAPTER_ID/evaluations/EVALUATION_ID/blind-review.json` under the
 
 ## Run through OtterDesk
 
-Use the CLI on the GPU host for private import and training. The HostLocal worker generates from an existing adapter. Its Python environment needs the declared SDK dependencies plus Axolotl and the pinned weights in the host Hugging Face cache. Start the local Job on that host under the same Unix account as the CLI.
+Use the CLI on the GPU host for private import and training. The Native worker generates from an existing adapter. Its Python environment needs the declared SDK dependencies plus Axolotl and the pinned weights in the host Hugging Face cache. Start the local Job on that host under the same Unix account as the CLI.
 
 ```bash
 python writing_style.py --profile me queue --instruction-file ~/private/instruction.txt

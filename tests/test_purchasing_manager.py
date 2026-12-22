@@ -98,7 +98,7 @@ def test_procurement_manager_payload_is_modular_and_handlers_resolve():
     assert_registry_handlers_import("procurement_manager")
 
 
-@pytest.mark.parametrize("driver", ["docker_worker", "host_local"])
+@pytest.mark.parametrize("driver", ["docker_worker", "native"])
 @pytest.mark.parametrize(("answers", "status", "action", "reviews"), [
     ([], "APPROVED", "consider", 4),
     (["reject"], "REJECTED", "wait", 1),

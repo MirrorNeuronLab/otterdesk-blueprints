@@ -40,7 +40,7 @@ copied into input artifacts.
 | CT Reader | Shared input capture before the existing native computation block; medical-research input policy retained |
 | Litigation Analyst | Input capture and paths, atomic identity-ledger storage, existing scoped checkpoints and file validation; citation checks, legal scope and archive-link layout retained |
 | Mac Security Investigator | Shared Job directory and existing stock report publication; host epoch and temporal evidence policy retained |
-| CCTV Operator | Native NVIDIA DockerCompose service plus one SDK-monitored streaming operator, durable caption accounts and final activity publication |
+| CCTV Operator | Compose microservice for cameras and NVIDIA models plus one SDK-monitored streaming operator, durable caption accounts and final activity publication |
 | Microduck Controller | Existing controlled-operation, event-processing and monitored-service blocks; shared atomic state publication; simulator and operator command policy retained |
 | ROS AMR Controller | Already uses stock Compose lifecycle; only robot-specific result content remains in its finalizer |
 | Web Lab Operator | Stock monitored service, Web UI binding and claims, and atomic snapshot publication. The blueprint owns USD assets, simulated controls and observed equipment state. |

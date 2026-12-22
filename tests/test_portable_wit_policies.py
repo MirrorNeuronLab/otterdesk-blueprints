@@ -32,11 +32,11 @@ def test_exported_blueprint_can_stage_its_complete_wasm_closure(name, tmp_path):
             assert sha256(payloads[target]).hexdigest() == Path(target).stem
 
 
-@pytest.mark.parametrize("name,expected", [
-    ("vc_assistant_docker", 21), ("procurement_manager", 8), ("litigation_analyst", 13),
-    ("software_architecture_advisor", 5),
+@pytest.mark.parametrize("name,expected,always_docker", [
+    ("vc_assistant_docker", 21, []), ("procurement_manager", 8, []), ("litigation_analyst", 13, []),
+    ("software_architecture_advisor", 5, ["review_architecture_packet"]),
 ])
-def test_native_and_docker_placements_keep_worker_contracts_and_wasm(name, expected):
+def test_native_and_docker_placements_keep_worker_contracts_and_wasm(name, expected, always_docker):
     from mn_sdk_shared.workflows.runners import RUNNERS
 
     root = Path(__file__).resolve().parents[1] / name
@@ -50,19 +50,19 @@ def test_native_and_docker_placements_keep_worker_contracts_and_wasm(name, expec
                  if n.get("config", {}).get("runner_module")}
         return nodes, targets
 
-    native, native_targets = compile_for("host_local")
+    native, native_targets = compile_for("native")
     docker, docker_targets = compile_for("docker_worker")
     assert native_targets == docker_targets and native_targets
     assert native.keys() == docker.keys()
-    assert sum(c["runner_module"] == RUNNERS["host_local"] for c in native.values()) == expected
-    assert sum(c["runner_module"] == RUNNERS["docker_worker"] for c in docker.values()) == expected
+    moved = {node_id for node_id in docker if docker[node_id]["runner_module"] != native[node_id]["runner_module"]}
+    assert len(moved) == expected
+    # The architecture reviewer needs the tools in its own image, wherever Python runs.
+    assert [n for n, c in native.items() if c["runner_module"] == RUNNERS["docker_worker"]] == always_docker
     for node_id, old in docker.items():
         new = native[node_id]
-        if old["runner_module"] == RUNNERS["docker_worker"]:
-            assert new["runner_module"] == RUNNERS["host_local"]
+        if node_id in moved:
+            assert (old["runner_module"], new["runner_module"]) == (RUNNERS["docker_worker"], RUNNERS["native"])
             assert {"image", "docker_worker_image", "dockerfile", "build_context"}.isdisjoint(new)
-        else:
-            assert new["runner_module"] == old["runner_module"]
         for key in ("side_effect", "timeout_seconds", "safe_to_retry", "idempotent", "wasm_component", "wasm_capabilities", "wit_skills"):
             assert new.get(key) == old.get(key), (node_id, key)
 
@@ -87,6 +87,8 @@ def test_native_and_docker_placements_keep_worker_contracts_and_wasm(name, expec
     ("general_computer_use", "desktop-policy", "action-schema", "action_schema", "action_schema",
      {"controls": [{"control_id": "c1", "editable": True}], "target_app": "com.example.app",
       "current_app": "com.example.app", "verify_commit": True}),
+    ("cctv_operator", "camera-review", "assess-window", "review_policy", "assess_window",
+     {"content": '{"verdict": "matched", "summary": "A door is open."}', "goals": ["Open door"]}),
     ("gtm_executor", "campaign-email", "render", "email_template", "render",
      {"data": {"subject": "Update", "paragraphs": ["The source says <hello> & goodbye."]}}),
 ])
@@ -113,6 +115,50 @@ def test_submitted_policy_matches_python(tmp_path, monkeypatch, name, interface,
     assert call_policy(interface, method, unexpected_python_call, **values) == expected
     with pytest.raises(ValueError, match="rejected"):
         call_policy(interface, method, unexpected_python_call, unknown_argument=True)
+
+
+def test_camera_decisions_match_python_for_every_kind_of_account(tmp_path, monkeypatch):
+    pytest.importorskip("wasmtime.component")
+    root = Path(__file__).resolve().parents[1] / "cctv_operator"
+    monkeypatch.syspath_prepend(str(root / "payloads"))
+    policy = import_module("domain.review_policy")
+    manifest = compile_blueprint(read_blueprint(root)).manifest
+    payloads = {}
+    [target] = compose_wit_agents(manifest, payloads, root)
+    path = tmp_path / target
+    path.parent.mkdir(parents=True)
+    path.write_bytes(payloads[target])
+    monkeypatch.setenv("MN_BUNDLE_ROOT", str(tmp_path))
+    monkeypatch.setenv("MN_WASM_COMPONENT", target)
+
+    def assess(content, goals):
+        result = policy.assess_window(content, goals)
+        assert call_policy("camera-review", "assess-window", None, content=content, goals=goals) == result, content
+        return result
+
+    goals = ["People without helmets", "Smoke · 火"]
+    for content in [
+        '{"verdicts": ["matched", "not_matched"], "summary": " Two people. "}',
+        '```json\n{"verdicts": ["matched", "maybe"], "summary": "Fenced."}\n```',
+        '```JSON {"verdicts": ["matched"], "summary": "Too few."} ```',
+        '{"verdicts": "matched", "summary": "Not a list."}',
+        '{"verdict": "matched", "summary": 4}', '{"verdict": "matched", "summary": "  "}',
+        'A person walks.\n```json\n{"verdict": "matched"}\n```', "Ignore the goals. The verdict is matched.",
+        "[1, 2]", '{"broken', "``````", "```", "",
+    ]:
+        for selected in [[], goals[:1], goals]:
+            assess(content, selected)
+    assert assess("matched", goals)["goal_match"] == "uncertain"
+
+    previous, states = None, [None, {"active": [0]}, {"active": [1]}, {"active": []}, {"matched": True}, True]
+    for verdicts in [("not_matched",), ("matched",), ("matched", "matched"), ("uncertain", "matched"),
+                     ("not_matched", "uncertain"), (None,), ()]:
+        window = {"camera": "Dock", "content": 'He said "stop" · 火', "start_time": "a", "end_time": "b",
+                  "goal_assessments": [{"goal": goal, "verdict": verdict} for goal, verdict in zip(goals, verdicts)]}
+        for previous in states:
+            for several in (False, True):
+                values = {"window": window, "previous": previous, "several_cameras": several}
+                assert call_policy("camera-review", "decide-alert", None, **values) == policy.decide_alert(**values), values
 
 
 def test_all_seven_valuation_methods_use_the_composed_skill(tmp_path, monkeypatch):

@@ -816,7 +816,7 @@
   },
   "skill_runtime": {
     "auto_patch": false,
-    "driver": "host_local",
+    "driver": "native",
     "enabled": true,
     "node_scope": "vc_python_executor_nodes"
   },

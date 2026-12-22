@@ -20,7 +20,7 @@ def runtime_node(name, memory, *, local):
             "gpu": {"available": True, "count": 1, "vendor": "apple" if local else "nvidia",
                     "memory_total_mb": memory, "memory_free_mb": memory},
             "native_sdk_grpc": {"enabled": True, "target": f"{name}:55052",
-                                "capabilities": ["resource_admission_v2", "docker_worker_prepare_v1", "docker_compose_prepare_v1"]},
+                                "capabilities": ["resource_admission_v2", "docker_worker_prepare_v2", "docker_compose_prepare_v1"]},
         },
     }
 

@@ -47,7 +47,7 @@ def process(office, monkeypatch, tmp_path):
 
     monkeypatch.setattr(office.subprocess, "Popen", start)
     monkeypatch.setattr(
-        office.os, "killpg", lambda pid, signal: state.killed.append(pid)
+        office, "signal_process_group", lambda pid, signal: state.killed.append(pid)
     )
     state.source = source
     return state

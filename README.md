@@ -1,6 +1,6 @@
 # OtterDesk Blueprints
 
-Python workers use Python 3.12, matching the MirrorNeuron runtime and SDK. Python base images select 3.12; CUDA, ROS Jazzy, and OpenShell images verify that minor during their build. The ROS detector retains PyTorch 2.7.1 and CUDA 12.8 through matching Python 3.12 wheels.
+Python workers use Python 3.12, matching the MirrorNeuron runtime and SDK. Python base images select 3.12; CUDA and ROS Jazzy images verify that minor during their build. The ROS detector retains PyTorch 2.7.1 and CUDA 12.8 through matching Python 3.12 wheels.
 
 `otterdesk-blueprints` is a self-contained OtterDesk-facing worker blueprint catalog. Each blueprint folder includes
 its own manifest, configuration, payloads, README, and user-facing `SPEC.md`.
@@ -91,7 +91,7 @@ It creates `MirrorNeuronLab/mn-blueprint-my_blueprint`, pushes a starter on
 `main`, and checks out `development` in the new pinned submodule. The starter
 includes an MIT license, ignore rules, Python 3.12 configuration, canonical
 workflow documents, a domain package, a reserved steps folder, a user manual,
-and an offline test. Its one stock HostLocal step returns an empty result;
+and an offline test. Its one stock Native step returns an empty result;
 it performs no domain actions or model calls. Standard Chat and MCP supervision
 are declared; conversation uses the runtime's configured response model when
 asked. Worker memory and RAG are disabled in the starter.
@@ -189,7 +189,7 @@ ordered taxonomy; each manifest references its category in `extensions/product.j
 | [`web_lab_operator`](web_lab_operator/README.md) | Research | Monitors a live OpenUSD workcell in Isaac Sim and lets the operator position the simulated arm and inspection equipment from two camera views. |
 | [`lidar_scene_builder`](lidar_scene_builder/README.md) | Physical AI | Converts a registered SLIM LiDAR point cloud to OpenUSD with NVIDIA NuRec and publishes an interactive preview. Requires one NVIDIA GPU with at least 48 GiB of memory. |
 | [`research_assistant`](research_assistant/README.md) | Research | A research assistant that combines deterministic evidence and verification stages with an isolated OpenShell worker for autonomous goal refinement, tool-driven exploration, hypothesis generation, and bounded generated-code experiments. |
-| [`software_architecture_advisor`](software_architecture_advisor/README.md) | Engineering | A read-only architecture advisor with hundreds of OpenCode/OpenShell review tasks, dynamic follow-ups, 150 report aspects, cumulative snapshot data, an offline dashboard, evidence and proposed work packages. |
+| [`software_architecture_advisor`](software_architecture_advisor/README.md) | Engineering | A read-only architecture advisor with hundreds of sandboxed OpenCode review tasks, dynamic follow-ups, 150 report aspects, cumulative snapshot data, an offline dashboard, evidence and proposed work packages. |
 | [`software_verifier_suite`](software_verifier_suite/README.md) | Engineering | Coordinates four specialist reports, waits for rule approval and publishes one tabbed verification verdict. |
 | [`functional_verifier`](functional_verifier/README.md) | Engineering | Traces analysis documents to generated tests and implementation, checks assertions and compares behavior across revisions. |
 | [`security_verifier`](security_verifier/README.md) | Engineering | Reviews access controls, credential handling, dependency evidence and privileged workflows in context. |
@@ -203,7 +203,7 @@ ordered taxonomy; each manifest references its category in `extensions/product.j
 | [`financial_advisor`](financial_advisor/README.md) | Business | Reviews financial documents and prepares a grounded advisory packet. |
 | [`vc_assistant`](vc_assistant/README.md) | Business | Preferred VC screening blueprint. All 22 workers use Wasmtime and consume skills through WIT. |
 | [`vc_assistant_docker`](vc_assistant_docker/README.md) | Business | Docker compatibility variant for Python workers processing startup document packets. |
-| [`vc_assistant_no_docker`](vc_assistant_no_docker/README.md) | Business | Native Python compatibility variant for HostLocal installations. |
+| [`vc_assistant_no_docker`](vc_assistant_no_docker/README.md) | Business | Native Python compatibility variant for Native runner installations. |
 
 ## Folder Contract
 
@@ -243,8 +243,7 @@ databases.
 
 The standard payload layout places product policy in `payloads/domain/` and
 logical collaboration graphs in `payloads/steps/`. Worker build and sandbox
-assets live in sibling directories such as `docker_worker/` or
-`openshell_worker/`. Declare each executable specialist through a stock
+assets live in sibling directories such as `docker_worker/`. Declare each executable specialist through a stock
 `block` and select its `runner` in the execution configuration. The compiler
 supplies the Python worker entry point and its environment. Keep step
 dependencies in `workflow.json` and collaboration inside the step's `StepSpec`.
@@ -268,12 +267,12 @@ Catalog tools use `mn_sdk.blueprints` to read, compile and export packages.
 Authored Python payloads import their capabilities from `mn_sdk.blueprint`.
 External dependencies remain declared; offline vendoring is optional.
 
-The `software_architecture_advisor` blueprint accepts a public HTTPS GitHub repository URL or local source folder and combines structural analysis with bounded OpenCode review tasks inside OpenShell. It publishes 23 report sections covering 150 aspects. See [Architecture Advisor](software_architecture_advisor/README.md).
+The `software_architecture_advisor` blueprint accepts a public HTTPS GitHub repository URL or local source folder and combines structural analysis with bounded OpenCode review tasks on the Docker runner. It publishes 23 report sections covering 150 aspects. See [Architecture Advisor](software_architecture_advisor/README.md).
 
 SDK workflow capabilities are declared in the `packages` array in
 `dependencies.json`. Domain skills belong in `skills` and agents in `agents`.
 
-Docker workers and native HostLocal Python workers can mix Python skills, npm libraries and GitHub Agent Skills in the same `skills` array. Keep the existing `pip` record for Python. For example, these declarations prepare the Vercel SDK for worker imports and make Slack available for a job to connect:
+Docker workers and Native Python workers can mix Python skills, npm libraries and GitHub Agent Skills in the same `skills` array. Keep the existing `pip` record for Python. For example, these declarations prepare the Vercel SDK for worker imports and make Slack available for a job to connect:
 
 ```json
 {
@@ -477,7 +476,7 @@ At the original block migration, the offline catalog regression
 3,571 cases at its existing coverage floor; the block gate passed 473 cases at
 its existing floor. Installed SDK dev34 / blocks dev33 / common dev30 test
 candidates previously exercised the retired four-worker CCTV graph. CCTV 6.0
-uses native DockerCompose and one SDK-monitored streaming operator; its current
+uses a Compose microservice and one SDK-monitored streaming operator; its current
 checks and live results are recorded in `cctv_operator/VALIDATION.md`. Earlier
 installed-package probes cover Litigation's child workflow, all 21 VC specialists
 and Microduck's native binding. These are source/test candidates, not releases.
@@ -528,22 +527,17 @@ appropriate for specialized review authority, native protocols and domain policy
 Canonical declarations get a compiler lock. Inline specialists use the blueprint
 release revision. The compiler supplies their worker parameters.
 
-Each blueprint may opt compatible workers into OpenShell. When selected, retain
-the stock SDK block or auxiliary-service handler
-with `runner: "openshell"` and
-`artifact_handoff: {"version": "mn.artifact_handoff/v1"}`. Declare the custom
-image, domain uploads and scoped network/filesystem policy in the blueprint. The SDK
-includes the compiled descriptor automatically, and Core binds its discovery to
-the private invocation. The shared integration stages verified inputs into private run storage, transports
-nested JSON/byte artifacts and commits outputs before downstream delivery. Domain
-hooks keep using `block.store`; no blueprint handoff wrapper is needed. Architecture
-Advisor's packet reviewer uses this path. Other worker choices remain unchanged.
-SDK file publishers use private logical output storage and typed export manifests;
-select `artifact_handoff.export_outputs: true` for Core-owned output-folder
-delivery. Required copy failures reject. Optional copy failures remain qualified
-and can recover from committed receipts without rerunning domain work.
-Deploy matching SDK/Core support together; offline tests do not qualify the live
-OpenShell gateway, provider or policy installation.
+Every worker runs in a sandbox. Anthropic's sandbox-runtime confines Native and
+Wasm workers, and NVIDIA OpenShell confines Docker workers. A worker reaches its
+workspace, its declared job storage and Core. A `policy` in the worker's options
+adds the files, runtime services, microservices and hosts that it needs, and the
+same policy works on each runner. Name a host only on the step that uses it, so
+that steps reading private inputs cannot send them anywhere. See
+[Select the runner](how_to_create_blueprints.md#select-the-runner).
+
+Some work cannot run in a sandbox. The web browser skill and CCTV's cameras and
+models run as microservices, and macOS log collection runs through a host skill.
+Workers call these by name.
 
 `tests/test_catalog_block_migration.py` checks all catalog packages, block locks,
 custom collaboration graphs and native placement against the pre-migration

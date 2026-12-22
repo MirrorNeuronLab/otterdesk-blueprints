@@ -38,7 +38,7 @@ python3.12 -m unittest discover -s tests -v
    storage; `config/overwrite.json` is ignored.
 5. Update this README, the user manual and tests before catalog publication.
 
-`execution.json` selects the stock HostLocal Python worker. `payloads/steps/`
+`execution.json` selects the stock Native Python worker. `payloads/steps/`
 is reserved for custom `StepSpec` collaboration if a future step needs it.
 Lifecycle, routing, retries and logical completion stay with MirrorNeuron.
 

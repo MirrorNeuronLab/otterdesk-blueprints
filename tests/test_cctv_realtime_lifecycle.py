@@ -60,7 +60,8 @@ def test_native_block_claims_ui_saves_real_protocol_output_and_cleans_listeners(
         jpeg = None
         frame_number = 0
         last_frame_at = 0
-        def __init__(self):
+        def __init__(self, base_url):
+            assert base_url == "http://video"
             self.stopped = False
             previews.append(self)
         def start(self, uri):
@@ -92,7 +93,8 @@ def test_native_block_claims_ui_saves_real_protocol_output_and_cleans_listeners(
     job_data.mkdir(parents=True)
     for name, value in {"MN_JOB_DATA_DIR": job_data, "MN_HOME": tmp_path / "home", "MN_RUN_DIR": output,
                         "MN_RUN_ID": "execution", "MN_WORKFLOW_RUN_ID": "run", "MN_JOB_ID": "job",
-                        "MN_JOB_SHARED_STORAGE_ROOT": tmp_path / "shared"}.items():
+                        "MN_JOB_SHARED_STORAGE_ROOT": tmp_path / "shared",
+                        "MN_MICROSERVICE_CCTV_VIDEO_URL": "http://video"}.items():
         monkeypatch.setenv(name, str(value))
     for name in ["MN_PORT_CCTV_OPERATOR_MCP", "MN_PORT_WEB_UI", "MN_EXECUTION_NODE", "MN_BLUEPRINT_WEB_UI_BASE_URL"]:
         monkeypatch.delenv(name, raising=False)

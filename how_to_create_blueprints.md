@@ -63,10 +63,37 @@ Worker groups can select a platform worker with their existing `uses` declaratio
 
 | Runner | What the blueprint supplies |
 | --- | --- |
-| `host_local` | A native worker, its declared Python environment and any host requirements. |
+| `wasmtime` | A Wasm component and the operations it may call. Best when a step only reads, decides and writes results. |
+| `native` | A native worker, its declared Python environment and any host requirements. |
 | `docker_worker` | A worker image or build context and the command or Python block that runs inside the container. |
-| `openshell` | An image or build context and a scoped sandbox policy for the required executables and destinations. |
-| `docker_compose` | A payload-relative Compose context, its file, services and readiness checks. See the [ROS AMR Controller execution manifest](https://github.com/MirrorNeuronLab/mn-blueprint-ros_amr_controller/blob/main/execution.json) for a complete example. |
+
+Every runner is a sandbox. Anthropic's sandbox-runtime confines Native and Wasm workers, and NVIDIA OpenShell confines Docker workers. A worker reaches its workspace, its declared job storage and Core. Anything more goes in `with.policy`, or in `config.policy` for an explicit executor:
+
+```json
+{
+  "filesystem": { "read": ["/app"] },
+  "network": {
+    "services": ["context", "models"],
+    "microservices": ["web-browser"],
+    "hosts": [{ "host": "api.example.com", "port": 443 }]
+  }
+}
+```
+
+The compiler rejects a rule that the selected runner cannot enforce. For example, only the Docker runner supports `"access": "read-only"` for a host.
+
+Work that a sandbox does not allow belongs in a microservice: trusted containers outside the sandboxes that workers call by name. A skill can ship one, as the web browser skill does. A blueprint can bring its own as a Compose project, on a node with `config.microservice` and no runner:
+
+```json
+{
+  "microservice": {
+    "name": "cctv-video",
+    "compose": { "context": "vss", "file": "compose.yaml", "env_file": "runtime.env", "services": ["video"], "health": [{ "url": "http://127.0.0.1:8020/health" }] }
+  }
+}
+```
+
+The service that workers call must listen on port 8080 and join the runtime network with the alias `mirror-neuron-<name>`. Only Native workers on the same node can call it, so set `runtime.placement.mode` to `single_node`. To let two Jobs share a service that the project builds, tag its image `localhost/<image>:${MN_COMPOSE_CONTEXT_DIGEST}`. See the [CCTV execution manifest](cctv_operator/execution.json) for a complete example.
 
 Keep the platform lifecycle out of Python hooks. Start, pause, resume and stop go through the Job and Run controls used by the desktop and `mn`. An adapter prepares or stops only resources owned by the corresponding definition or Run. For a service, wait for its serving receipt before treating it as ready. For a batch, wait for the terminal Run and verify the required artifacts.
 
@@ -83,6 +110,7 @@ MiB. For example, the CCTV co-worker uses
 This deployment requires 48 GiB of GPU memory. Keep accelerator vendor and driver
 constraints in `execution.json`. A CPU-only co-worker can omit the model declaration.
 
+A step that needs a GPU, a fixed port or more memory asks for it with `resources` on its worker, next to `uses` and `with`. The scheduler then places the step on a node that has them. See [Resources and Devices](https://github.com/MirrorNeuronLab/mn-docs/blob/main/resources-and-devices.md) for the fields.
 
 ## Implement domain hooks
 

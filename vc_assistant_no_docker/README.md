@@ -1,4 +1,4 @@
-# VC Assistant (HostLocal)
+# VC Assistant (Native runner)
 
 **Blueprint ID** `vc_assistant_no_docker`
 **Catalog category** Business
@@ -25,7 +25,7 @@ Startup packets use the shared `docs_to_markdown_skill` for document conversion 
 
 The research phase is configured to use:
 
-- `web_browser_skill` as the single public-browser capability. Standard mode handles discovery, readable-text extraction, retries, throttling, and automatic local engine selection; deep mode uses the constrained `agent-browser` actuator for explicitly rendered profile checks.
+- `web_browser_skill` as the single public-browser capability. Its browser runs in the `web-browser` microservice, outside the sandboxes. Standard mode handles discovery, readable-text extraction, retries, throttling, and automatic engine selection; deep mode uses the constrained `agent-browser` actuator for explicitly rendered profile checks.
 
 The workflow plans privacy-safe searches for company websites, Crunchbase, founder public profiles, funding mentions, competitors, press, and market context. It consumes plain-text results only. Blocked, login-required, CAPTCHA, robots, or rate-limit responses are recorded in `sources.json`; the blueprint does not bypass them.
 
@@ -68,8 +68,8 @@ There is intentionally no `payloads/agents/domain.py`. Agents import only the VC
 
 ## Quick start
 
-In OtterDesk's local catalog, hire **VC Assistant (HostLocal)** for the
-HostLocal run and **VC Assistant** for the DockerWorker run. Use the same
+In OtterDesk's local catalog, hire **VC Assistant (Native runner)** for the
+Native runner run and **VC Assistant** for the DockerWorker run. Use the same
 input packet, execution node, and model settings for both.
 
 From the catalog checkout, launch either blueprint by path.
@@ -106,7 +106,7 @@ startup materials.
 - `input_skills.anydoc`: public Firecrawl MarkItDown Markdown conversion for non-PDF office-style inputs.
 - `input_skills.llm_ocr`: shared OCR enablement and document thresholds for PDF startup packets; model details stay in the skill.
 - `input_skills.web_browser` uses the configured public browser with the workflow's existing time limits and robots policy.
-- The 21 Python workers use `HostLocal` and cached Python environments. They use the same Python valuation rules as the Podman variant. Cost-to-Duplicate uses the shared scoring-framework skill.
+- The 21 Python workers use `Native runner` and cached Python environments. They use the same Python valuation rules as the Podman variant. Cost-to-Duplicate uses the shared scoring-framework skill.
 - `execution.max_company_workers`: maximum changed-company packets processed concurrently; defaults to one for local Docker Model Runner stability.
 - `backpressure.llm`: serializes and spaces local LLM calls so agentic research does not overwhelm Docker Model Runner.
 - Concurrent RAG-consuming workers use the SDK RAG package's job-scoped Unix-socket service. One owner process retains the sole DuckDB connection to `databases/rag/knowledge.duckdb`; every specialist agent indexes and queries through that shared connection.
@@ -257,8 +257,7 @@ scoped checkpoints. Metadata traces combine local records and qualified upstream
 specialist records; initialization diagnostics in private workers can remain local.
 Main SDK requires `1.3.61.dev27`, blocks `1.3.61.dev27`, common
 `1.3.61.dev25`, and matching Core workflow-budget/private-output support.
-OpenShell remains optional; publishers select `artifact_handoff.export_outputs`
-for Core-owned delivery. This source is not a release or live-provider qualification.
+This source is not a release or live-provider qualification.
 
 ## Blueprint package format
 

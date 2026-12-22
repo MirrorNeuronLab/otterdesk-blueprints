@@ -221,7 +221,7 @@ def test_generated_blueprint_compiles_and_executes_the_stock_noop_worker(
     node = next(
         node for node in compiled["agents"]["nodes"] if node["agent_type"] == "executor"
     )
-    assert node["config"]["runner_module"] == "MirrorNeuron.Runner.HostLocal"
+    assert node["config"]["runner_module"] == "MirrorNeuron.Runner.Native"
     binding = node["config"]["environment"]
     descriptor = catalog.temporary / "descriptor.json"
     descriptor.write_text(

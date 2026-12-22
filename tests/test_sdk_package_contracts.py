@@ -212,11 +212,11 @@ def test_catalog_preparation_stages_the_correct_dependency_mode(
         else:
             assert "mirrorneuron-docs-to-markdown-skill>=1.3.58.dev0,<2" in requirements
     python_workers = [n for n in prepared.get('agents', {}).get('nodes', [])
-                      if n.get('config', {}).get('runner_module') in {'MirrorNeuron.Runner.DockerWorker', 'MirrorNeuron.Runner.HostLocal'}]
+                      if n.get('config', {}).get('runner_module') in {'MirrorNeuron.Runner.DockerWorker', 'MirrorNeuron.Runner.Native'}]
     if not requirements:
         # Compose, host and OpenShell workers prepare dependencies outside the
         # ordinary Python Docker worker build context.
-        assert python_workers and all(n['config']['runner_module'] == 'MirrorNeuron.Runner.HostLocal' for n in python_workers)
+        assert python_workers and all(n['config']['runner_module'] == 'MirrorNeuron.Runner.Native' for n in python_workers)
         if local:
             sources = prepared['metadata']['mn_local_skill_dependencies']['sources']
             assert any(r['package'] == 'mirrorneuron-python-sdk' for r in sources)

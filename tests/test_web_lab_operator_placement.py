@@ -24,7 +24,7 @@ def runtime_node(name, vendor, memory_mb, *, local):
             'cpu': {'logical_processors': 12}, 'memory': {'total_mb': 64 * 1024},
             'disk': {'available_mb': 128 * 1024},
             'native_sdk_grpc': {'enabled': True, 'target': name + ':55052',
-                                'capabilities': ['exclusive_run_v1', 'docker_worker_prepare_v1']},
+                                'capabilities': ['exclusive_run_v1', 'docker_worker_prepare_v2']},
         },
     }
 

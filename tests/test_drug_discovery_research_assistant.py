@@ -126,10 +126,10 @@ def test_drug_discovery_manifest_uses_source_format_and_shared_blocks():
     assert {"leading_candidate.json", "leading_candidate.svg"} <= output_paths
     assert [step["id"] for step in manifest["workflow"]["steps"]] == list(STEP_HOOKS)
     assert manifest["agents"].get("extra_templates", []) == []
-    assert manifest["defaults"]["worker"]["uses"] == "mn-agents.worker.python_host@1"
+    assert manifest["defaults"]["worker"]["uses"] == "mn-motifs.worker_python_native@1"
     assert "python_environment" not in manifest["defaults"]["worker"]["with"]
     assert (
-        "blueprint_host_worker" in manifest["defaults"]["worker"]["with"]["stereotype"]
+        "blueprint_native_worker" in manifest["defaults"]["worker"]["with"]["stereotype"]
     )
     assert {
         entry["source"]
@@ -354,7 +354,7 @@ def test_drug_discovery_submission_has_no_hostlocal_ui_environment(
     assert prepared["agents"]["entrypoints"] == ["target_discovery__start"]
     assert all(
         node.get("config", {}).get("runner_module")
-        != "MirrorNeuron.Runner.HostLocal"
+        != "MirrorNeuron.Runner.Native"
         for node in prepared["agents"]["nodes"]
     )
 
