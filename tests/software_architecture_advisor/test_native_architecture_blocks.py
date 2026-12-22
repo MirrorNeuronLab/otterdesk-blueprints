@@ -13,7 +13,7 @@ from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
 from mn_sdk.integrations.block_worker import run
 from mn_sdk.published_outputs import published_output_items
 from mn_sdk.step_runtime import StepContext
-from mn_sdk_common.committed_artifacts import (
+from mn_sdk.common.committed_artifacts import (
     CommittedArtifactIntegrityError,
     CommittedJsonStore,
 )

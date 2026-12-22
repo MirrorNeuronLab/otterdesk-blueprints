@@ -171,7 +171,7 @@ def test_block_uses_real_admissions_plans_and_verified_terminal_output(run, monk
     from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
     from mn_sdk.integrations.block_worker import run as run_block
     from mn_sdk.step_runtime import StepContext
-    from mn_sdk_common.committed_artifacts import (
+    from mn_sdk.common.committed_artifacts import (
         CommittedJsonStore, CommittedArtifactIntegrityError,
     )
     from domain import catalog_planning
@@ -635,8 +635,8 @@ def test_immutable_review_records_provider_failure_without_secret(run):
 def test_immutable_review_input_integrity_failure_still_raises(run, monkeypatch):
     from native_test_support import planner
     from domain.sandbox_review import review_admitted
-    from mn_blueprint_blocks.context import BlockContext
-    from mn_sdk_common.committed_artifacts import CommittedJsonStore
+    from mn_sdk.blocks.context import BlockContext
+    from mn_sdk.common.committed_artifacts import CommittedJsonStore
     ctx, ref = run
     node = planner(ctx, {'context': ref, '_child': {'revision': 0}})['child_plan']['steps'][0]
     def corrupted(reference, **kwargs):
