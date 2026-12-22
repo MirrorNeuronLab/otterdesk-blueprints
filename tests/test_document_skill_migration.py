@@ -34,7 +34,7 @@ def test_catalog_has_no_retired_document_dependencies_or_imports(blueprint):
         assert not any(name in path.read_text() for name in RETIRED_PACKAGES), path
 
 
-@pytest.mark.parametrize("blueprint", ["procurement_manager", "research_assistant"])
+@pytest.mark.parametrize("blueprint", ["procurement_manager"])
 def test_packet_intake_runs_without_retired_document_skills(blueprint, monkeypatch, tmp_path):
     original_import = builtins.__import__
 

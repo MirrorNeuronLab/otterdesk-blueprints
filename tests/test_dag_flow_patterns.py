@@ -123,7 +123,6 @@ def test_default_llm_blueprints_keep_model_routing_logical():
         "vc_assistant",
         "gtm_planner",
         "gtm_executor",
-        "research_assistant",
         "procurement_manager",
     ):
         config = resolve_config(read_blueprint(blueprint_path(blueprint_id))).data

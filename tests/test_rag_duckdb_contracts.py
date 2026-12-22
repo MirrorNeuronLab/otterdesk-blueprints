@@ -27,7 +27,8 @@ def test_current_catalog_uses_base_duckdb_rag_and_explicit_knowledge(name, tmp_p
         {**config["knowledge_rag"], "db_root": str(tmp_path)}, blueprint_id=name
     ).backend == "duckdb"
     dependencies = json.loads((ROOT / name / "dependencies.json").read_text())["packages"]
-    assert "mirrorneuron-python-sdk" in {p["name"] for p in dependencies}
+    if any(p["type"] == "pip" for p in dependencies):  # A Wasm blueprint links SDK components instead.
+        assert "mirrorneuron-python-sdk" in {p["name"] for p in dependencies}
     for declaration in dependencies:
         assert "milvus" not in declaration.get("extras", [])
     resources = manifest["metadata"]["job_data"]["resources"]
