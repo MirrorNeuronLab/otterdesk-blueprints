@@ -32,7 +32,6 @@ def conversation_events(monkeypatch):
 
 @pytest.fixture
 def domain(monkeypatch, conversation_events):
-    monkeypatch.setenv("MN_DOCKER_WORKER_CONTAINER_NAME", "mn-dw-fixture")
     monkeypatch.syspath_prepend(str(BLUEPRINT / "payloads"))
     modules = SimpleNamespace(**{name: importlib.import_module("domain." + name)
         for name in ["intake", "solver", "engine", "reporting", "memory", "configuration", "conversation", "visual_memory"]})
@@ -117,7 +116,7 @@ class Desktop:
 def model_actions(monkeypatch, domain, desktop, actions):
     requests = []
     queue = iter(actions)
-    monkeypatch.setattr(domain.engine, "DockerComputerSession", lambda *_: desktop)
+    monkeypatch.setattr(domain.engine, "DesktopSession", lambda: desktop)
     def respond(block, request, **kwargs):
         requests.append(request)
         assert request["model"] == request["payload"]["model"] == "vision"
@@ -141,7 +140,7 @@ def execute(domain, tmp_path, *, config=None, run="run-one", job="job-one"):
     return prepare.store, admitted, solved, published
 
 
-def test_docker_worker_on_local_mac_model_and_memory_contract():
+def test_sandboxed_workers_model_and_memory_contract():
     package = read_blueprint(BLUEPRINT)
     compiled = compile_blueprint(package).manifest
     assert package.manifest["name"] == "Computer Use"
@@ -159,17 +158,19 @@ def test_docker_worker_on_local_mac_model_and_memory_contract():
     nodes = compiled["agents"]["nodes"]
     assert not any(n.get("config", {}).get("runner_module") == "MirrorNeuron.Runner.OpenShell" for n in nodes)
     solve = next(n for n in nodes if n["node_id"] == "solve_task__block_solve_task_specialist")["config"]
-    companion = next(n["config"] for n in nodes if n["node_id"] == "connect_mac__block_connect_mac_specialist")
-    assert companion["runner_module"] == "MirrorNeuron.Runner.Native"
-    assert companion["workdir"] == "/sandbox/job/runtime" and companion["max_attempts"] == 1
-    assert solve["workdir"] == "/mn/job/runtime"
+    assert solve["runner_module"] == "MirrorNeuron.Runner.Native"
+    assert solve["workdir"] == "/sandbox/job/runtime"
+    # Only the step that operates the desktop has the grant, and it has no file grant.
+    assert solve["policy"] == {"filesystem": {"read": []}, "network": {"services": ["core", "context", "models"]},
+                               "desktop": "control"}
+    assert [n["node_id"] for n in nodes if "desktop" in (n["config"].get("policy") or {})] == [
+        "solve_task__block_solve_task_specialist"]
     workflow = package.document("workflow")
     steps = {step["id"]: step for step in workflow["steps"]}
-    assert workflow["execution"] == {"strategy": "parallel", "max_parallel_steps": 2}
-    assert steps["solve_task"]["needs"] == steps["connect_mac"]["needs"] == ["prepare_task"]
-    assert set(steps["publish_task"]["needs"]) == {"connect_mac", "solve_task"}
+    assert {name: step["needs"] for name, step in steps.items()} == {
+        "prepare_task": [], "solve_task": ["prepare_task"], "publish_task": ["solve_task"]}
     assert solve["safe_to_retry"] is False and solve["max_attempts"] == 1
-    for step in ("prepare_task", "solve_task", "publish_task"):
+    for step in ("prepare_task", "publish_task"):
         worker = next(n["config"] for n in nodes if n["node_id"] == f"{step}__block_{step}_specialist")
         assert worker["runner_module"] == "MirrorNeuron.Runner.DockerWorker"
         assert worker["dockerfile"] == "docker_worker/Dockerfile"
@@ -233,7 +234,7 @@ def test_invalid_task_fails_before_control(domain, tmp_path, task):
 def test_fake_execution_cannot_open_the_real_desktop(domain, monkeypatch, tmp_path, key):
     block = context(tmp_path)
     block.environment = {key: "1"}
-    monkeypatch.setattr(domain.engine, "DockerComputerSession", lambda *_: pytest.fail("Must not control a real desktop in fake mode"))
+    monkeypatch.setattr(domain.engine, "DesktopSession", lambda: pytest.fail("Must not control a real desktop in fake mode"))
     with pytest.raises(ValueError, match="disabled when fake"):
         domain.intake.prepare(block, {"task": TASK})
 
@@ -701,14 +702,14 @@ def test_interrupted_session_is_fenced_before_reopening_helper(domain, monkeypat
     admitted = domain.intake.prepare(block, {"task": TASK})
     solver = context(tmp_path, step="solve_task")
     solver.store.commit(solver.root + "/private/desktop-started.json", {"request_id": "already-started"})
-    monkeypatch.setattr(domain.engine, "DockerComputerSession", lambda *_: pytest.fail("Must not reopen a fenced session"))
+    monkeypatch.setattr(domain.engine, "DesktopSession", lambda: pytest.fail("Must not reopen a fenced session"))
     with pytest.raises(RuntimeError, match="reconciliation"):
         domain.solver.solve(solver, {"previous": admitted})
 
 
 def test_legacy_skill_is_refused_before_observation(domain, monkeypatch, tmp_path, text_memory_transport):
     desktop = Desktop()
-    monkeypatch.setattr(domain.engine, "DockerComputerSession", lambda *_: desktop)
+    monkeypatch.setattr(domain.engine, "DesktopSession", lambda: desktop)
     calls = []
     def old_request(action):
         calls.append(action["type"])
@@ -904,7 +905,7 @@ def test_invalid_saved_rules_fail_before_model_work(domain, tmp_path, rules):
 
 
 def test_visual_memory_indexes_original_images_and_recalls_across_runs(domain, tmp_path, text_memory_transport):
-    from mn_context_engine_sdk import MediaInput
+    from mn_sdk.blueprint.memory import MediaInput
     first = visual_owner(domain, tmp_path)
     frame = Desktop().request({"type": "observe"})
     first.capture(frame, {"type": "type_text", "control_id": "c1", "text": "must-not-store-this"})
@@ -1050,27 +1051,35 @@ def test_visual_write_failure_preserves_a_completed_task(domain, monkeypatch, tm
     assert result["status"] == "completed"
     assert store.read_path("result.json")["memory"]["visual"]["status"] == "write_failed"
 
-def test_native_companion_only_serves_the_admitted_run(domain, tmp_path, monkeypatch):
-    companion = importlib.import_module("domain.mac_companion")
-    calls = []
-    monkeypatch.setattr(companion, "serve_docker_worker", lambda *args, **kwargs: calls.append(args))
-    block = context(tmp_path, step="connect_mac")
-    admission = {"worker_container": "mn-dw-fixture",
-                 "request": {"data": {"job_id": block.job_id, "run_id": block.run_id}}}
-    assert companion.connect(block, {"previous": admission}) == {"status": "closed"}
-    assert calls == [("mn-dw-fixture", block.job_id, block.run_id)]
-    admission["request"]["data"]["run_id"] = "another-run"
-    with pytest.raises(ValueError, match="admitted job and run"):
-        companion.connect(block, {"previous": admission})
-    assert len(calls) == 1
+
+def test_a_blocked_app_asks_the_user_for_the_right_one(domain, monkeypatch, tmp_path, text_memory_transport):
+    from mn_computer_use_skill import ComputerUseError
+    desktop = Desktop()
+    request, refused = desktop.request, iter([True])
+    def terminal_in_front(action):
+        if action["type"] == "observe" and next(refused, False):
+            raise ComputerUseError("app_blocked", "Terminals are not available to a task.")
+        return request(action)
+    monkeypatch.setattr(desktop, "request", terminal_in_front)
+    model_actions(monkeypatch, domain, desktop, [DONE])
+    _, _, _, result = execute(domain, tmp_path)
+    assert result["status"] == "completed"
+    assert [call["type"] for call in desktop.calls] == ["status", "suspend", "resume", "status", "observe"]
 
 
-def test_companion_disconnect_allows_solver_to_publish_its_audit(domain, tmp_path, monkeypatch):
-    companion = importlib.import_module("domain.mac_companion")
-    def disconnected(*_args, **_kwargs):
-        raise BrokenPipeError
-    monkeypatch.setattr(companion, "serve_docker_worker", disconnected)
-    block = context(tmp_path, step="connect_mac")
-    admission = {"worker_container": "mn-dw-fixture",
-                 "request": {"data": {"job_id": block.job_id, "run_id": block.run_id}}}
-    assert companion.connect(block, {"previous": admission}) == {"status": "unavailable"}
+def test_a_refused_app_is_not_recorded_as_opened(domain, monkeypatch, tmp_path, text_memory_transport):
+    from mn_computer_use_skill import ComputerUseError
+    desktop = Desktop(failure=ComputerUseError("app_blocked", "Terminals are not available to a task."))
+    model_actions(monkeypatch, domain, desktop, [{"type": "launch_app", "bundle_id": "com.apple.Terminal"}, DONE])
+    store, _, _, result = execute(domain, tmp_path)
+    assert result["status"] == "completed"
+    assert store.read_path("result.json")["requires_reconciliation"] is False
+    assert [(a["performed"], a["outcome"]) for a in store.read_path("computer-use-audit.json")["actions"]] == [
+        (False, "app_blocked")]
+
+
+def test_a_step_without_the_desktop_grant_reports_it(domain, monkeypatch, tmp_path, text_memory_transport):
+    monkeypatch.delenv("MN_DESKTOP_SOCKET", raising=False)
+    store, _, _, result = execute(domain, tmp_path)
+    assert result["status"] == "failed"
+    assert store.read_path("computer-use-audit.json")["failure"] == {"stage": "native_session", "code": "not_granted"}
