@@ -54,6 +54,10 @@ def test_catalog_has_activity_or_shared_workflow_progress_without_local_publishe
             assert workers
             for worker in workers:
                 config = worker["config"]
+                if worker["agent_type"] != "executor":
+                    continue  # Core joins branches itself.
+                if config["runner_module"] == "MirrorNeuron.Runner.Wasmtime":
+                    continue  # Core runs the component and reports the step.
                 assert config["command"][-2:] == ["-m", "mn_sdk.step_runtime"]
                 assert (
                     config["environment"]["MN_WORKFLOW_STEP_HANDLER"]

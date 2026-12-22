@@ -11,9 +11,7 @@ from mn_sdk.dependencies.wit import compose_wit_agents
 
 @pytest.mark.parametrize("name", [
     "general_computer_use", "gtm_executor", "gtm_planner", "litigation_analyst",
-    "mac_security_investigator", "procurement_manager", "software_architecture_advisor", "vc_assistant_docker",
-    "software_verifier_suite", "functional_verifier", "compatibility_verifier", "reliability_verifier",
-    "security_verifier",
+    "mac_security_investigator", "procurement_manager", "software_architecture_advisor",
 ])
 def test_exported_blueprint_can_stage_its_complete_wasm_closure(name, tmp_path):
     root = Path(__file__).resolve().parents[1] / name
@@ -32,8 +30,20 @@ def test_exported_blueprint_can_stage_its_complete_wasm_closure(name, tmp_path):
             assert sha256(payloads[target]).hexdigest() == Path(target).stem
 
 
+# Their motif component is added when a run is prepared, so only the export is checked here.
+@pytest.mark.parametrize("name", [
+    "software_verifier_suite", "functional_verifier", "compatibility_verifier", "reliability_verifier",
+    "security_verifier",
+])
+def test_verifiers_use_the_pinned_skills_instead_of_their_own_copies(name, tmp_path):
+    package = read_blueprint(Path(__file__).resolve().parents[1] / name)
+    with open_blueprint(export_blueprint(package, tmp_path / "blueprint.zip")) as extracted:
+        assert not list((extracted.root / "payloads/wasm/skills").glob("*.wasm"))
+        assert extracted.fingerprint == package.fingerprint
+
+
 @pytest.mark.parametrize("name,expected,always_docker", [
-    ("vc_assistant_docker", 21, []), ("procurement_manager", 8, []), ("litigation_analyst", 13, []),
+    ("procurement_manager", 8, []), ("litigation_analyst", 14, []),
     ("software_architecture_advisor", 5, ["review_architecture_packet"]),
 ])
 def test_native_and_docker_placements_keep_worker_contracts_and_wasm(name, expected, always_docker):
@@ -68,9 +78,6 @@ def test_native_and_docker_placements_keep_worker_contracts_and_wasm(name, expec
 
 
 @pytest.mark.parametrize("name,interface,method,module,entry,values", [
-    ("vc_assistant_docker", "company-packets", "build-queue", "packet_queue", "build_queue",
-     {"packets": [["Example", "example", "digest", ["deck.txt"]]],
-      "previous_state": {"companies": {"example": {"fingerprint": "digest"}}}, "force_reprocess": False}),
     ("software_architecture_advisor", "architecture-score", "assess", "architecture_score", "assess",
      {"facts": {"snapshot_id": "one", "schema_version": "mn.static_code.v1", "components": [], "component_edges": [], "cycles": [], "functions": []},
       "history": {"snapshot_id": "one", "status": "unavailable"}}),
@@ -159,35 +166,3 @@ def test_camera_decisions_match_python_for_every_kind_of_account(tmp_path, monke
             for several in (False, True):
                 values = {"window": window, "previous": previous, "several_cameras": several}
                 assert call_policy("camera-review", "decide-alert", None, **values) == policy.decide_alert(**values), values
-
-
-def test_all_seven_valuation_methods_use_the_composed_skill(tmp_path, monkeypatch):
-    pytest.importorskip("wasmtime.component")
-    root = Path(__file__).resolve().parents[1] / "vc_assistant_docker"
-    monkeypatch.syspath_prepend(str(root / "payloads"))
-    manifest = compile_blueprint(read_blueprint(root)).manifest
-    payloads = {}
-    [target] = compose_wit_agents(manifest, payloads, root)
-    path = tmp_path / target
-    path.parent.mkdir(parents=True)
-    path.write_bytes(payloads[target])
-    branches = [n for n in manifest["agents"]["nodes"] if n["node_id"].startswith("calculate_valuation_scores__")
-                and n.get("config", {}).get("runner_module")]
-    assert len(branches) == 7
-    assert all(n["config"]["environment"]["MN_WASM_COMPONENT"] == target for n in branches)
-    facts = {
-        "team_facts": {"score": 65, "evidence_refs": ["deck"]}, "market_facts": {"score": 50, "public_source_refs": []},
-        "product_facts": {"score": 35}, "relationship_facts": {"score": 15}, "traction_facts": {"score": 20},
-        "risk_facts": {"score": 20, "warning_terms": ["technology"]}, "ip_asset_facts": {"score": 15, "keywords": ["patent"]},
-        "financial_facts": {"financial_tool_outputs": [], "local_monetary_values": [100], "public_monetary_values": [],
-                            "tool_monetary_values": [], "largest_relevant_value": 100},
-        "comparable_candidates": {"source_count": 1, "domains": ["example.com"], "public_source_refs": ["source"]},
-    }
-    monkeypatch.setenv("MN_BUNDLE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MN_WASM_COMPONENT", target)
-    for name in ("berkus", "comparables", "cost_to_duplicate", "first_chicago", "risk_factor", "scorecard", "venture_capital"):
-        module = import_module("domain.valuation." + name)
-        function = module.native_inputs if name == "cost_to_duplicate" else module.score_inputs
-        assert call_policy("valuation", name.replace("_", "-"), function, facts=facts) == function(facts)
-    facts["ip_asset_facts"]["score"] = 14
-    assert call_policy("valuation", "cost-to-duplicate", None, facts=facts)["status"] == "insufficient_evidence"

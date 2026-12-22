@@ -54,8 +54,8 @@ def test_all_catalog_phases_are_native_blocks_without_legacy_adapters(blueprint_
             failures.append(f'{step["id"]}: no native block implementation')
         for worker in workers:
             config = worker['config']
-            # Compose is a prebuilt Core lifecycle component, not a Python shim.
-            if config.get('runner_module') == 'MirrorNeuron.Runner.DockerCompose':
+            # Core runs Compose projects and Wasm components itself, without a Python shim.
+            if config.get('runner_module') in {'MirrorNeuron.Runner.DockerCompose', 'MirrorNeuron.Runner.Wasmtime'}:
                 continue
             environment = config.get('environment', {})
             if environment.get('MN_WORKFLOW_STEP_HANDLER') != 'mn_sdk.integrations.block_worker':
@@ -69,7 +69,7 @@ def test_all_catalog_phases_are_native_blocks_without_legacy_adapters(blueprint_
     for child in compiled['workflow'].get('child_workflows', {}).values():
         for name, template in child.get('templates', {}).items():
             implementation = template.get('implementation', {})
-            if implementation.get('handler') != 'mn_sdk.integrations.block_worker':
+            if implementation.get('handler') not in {'mn_sdk.integrations.block_worker', 'mn_sdk.integrations.wit_step'}:
                 failures.append(f'{name}: child worker still uses a legacy handler')
             parameters = implementation.get('with', {})
             if 'instance' in parameters:

@@ -11643,7 +11643,7 @@
       "web_lab_operator/extensions/storage.json": "a8e23a6158a62815c1b0e9d4aab56b459a819d38d72f17315563858056a1f799",
       "web_lab_operator/extensions/ui.json": "abd01785ad5220a9ec60d72049f93a4dc6e1667cf0b043ddb9aaa8219334d219",
       "web_lab_operator/knowledge/conversation_guide.md": "16c35b312d1dfc8f764ec9c6fc27b861a2934a55422815bf4bf7e59d47cf9e46",
-      "web_lab_operator/knowledge/user_manual.md": "28545abda24a8b4fcbc915eb4e665a1706bbe45ee6cb8629be094dce3d5aa7d8",
+      "web_lab_operator/knowledge/user_manual.md": "9b39b18cfa1090f06bc888ccd754b368b721bee8a5ca8faa4fb102cfc4e989d3",
       "web_lab_operator/manifest.json": "4e14e65f43b03519f6eb9afe8d93d6507f36c6824010760c75b9482fc5a1f63a",
       "web_lab_operator/payloads/docker_worker/THIRD_PARTY.md": "33d5459f8bd32624a878d0956adf69a2965af238753feed2f147eac5605390c9",
       "web_lab_operator/payloads/domain/__init__.py": "d4fca44c5ae158f44ffcbb571d58e80c5d9dbfee9a61074b1fd4bcccb5961ef3",
