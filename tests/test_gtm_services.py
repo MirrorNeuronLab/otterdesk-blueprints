@@ -179,7 +179,7 @@ def test_peer_identity_and_goal_isolation(monkeypatch):
 
 
 def test_service_cycle_observes_stop_without_extra_work():
-    from mn_prototype_supervised_service_agent import ServiceContext,SupervisedServiceSpec,create_agent
+    from mn_sdk.blueprint.supervised_service import ServiceContext,SupervisedServiceSpec,create_agent
     context=ServiceContext();calls=[]
     def cycle(ctx):calls.append(1);ctx.stop_event.set()
     # Run in a child thread so test process signal handlers are preserved.
@@ -298,9 +298,9 @@ def test_cycle_reports_replace_the_previous_assessment_and_keep_private_data_out
                "pending": 1, "sent": 4, "needs_review": 2}
     private = "private-recipient@example.invalid"
     from mn_sdk.blueprint import context, services, steps
-    from mn_prototype_supervised_service_agent import ServiceContext
+    from mn_sdk.blueprint.supervised_service import ServiceContext
     from workspace_paths import companion_workspace
-    import mn_prototype_supervised_service_agent as supervisor
+    from mn_sdk.blueprint import supervised_service as supervisor
     import shutil
 
     package = ROOT / ("gtm_" + role)

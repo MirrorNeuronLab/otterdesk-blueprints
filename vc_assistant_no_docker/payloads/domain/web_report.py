@@ -1,13 +1,9 @@
 """Project the saved screening results into the shared local report template."""
 
-import json
 from html import escape
 from pathlib import PureWindowsPath
 
-from mn_sdk.blueprint.hooks import report_activity
-from mn_sdk.blueprint.outputs import deliver_files, freeze_file_publication, merge_publications
 from mn_sdk_common.events import compact_text
-from mn_sdk_common.publication import ArtifactWrite
 
 
 PAGE = "web/index.html"
@@ -224,34 +220,12 @@ def publish_web_report(block, artifact):
     if not isinstance(settings, dict) or settings.get("enabled") is not True:
         return None
 
-    def page():
-        html = render_web_report(artifact, title=settings["title"]).encode("utf-8")
-        return [ArtifactWrite("web_report", PAGE, html, kind="html", required=False, mode=0o644)]
+    from mn_web_report_skill import publish_optional_report_page
 
-    def handle():
-        from mn_sdk_web_ui import static_run_report_handle
-
-        descriptor = static_run_report_handle(block.store.run_dir, PAGE, title=settings["title"])
-        return [ArtifactWrite(
-            "web_ui", HANDLE, json.dumps(descriptor).encode("utf-8"),
-            kind="json", required=False, mode=0o644,
-        )]
-
-    try:
-        page_publication = freeze_file_publication(block, page, name="screening-report-page")
-        if page_publication["warnings"] or deliver_files(block, page_publication):
-            raise OSError("Could not deliver the screening report page")
-        handle_publication = freeze_file_publication(block, handle, name="screening-report-handle")
-        if handle_publication["warnings"] or deliver_files(block, handle_publication):
-            raise OSError("Could not deliver the screening report handle")
-        return merge_publications(block, page_publication, handle_publication)
-    except Exception as error:
-        block.check()
-        report_activity(
-            "The screening results are ready. The web report could not be published.",
-            kind="diagnostic",
-            level="warning",
-            step_id=block.step_id,
-            details={"error_type": type(error).__name__},
-        )
-        return None
+    return publish_optional_report_page(
+        block,
+        lambda: render_web_report(artifact, title=settings["title"]),
+        title=settings["title"],
+        failure_notice="The screening results are ready. The web report could not be published.",
+        name="screening-report",
+    )

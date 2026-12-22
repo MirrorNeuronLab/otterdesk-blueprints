@@ -12,7 +12,7 @@ prepares the dependencies declared in `dependencies.json`; no GPU is required.
 From this blueprint folder:
 
 ```bash
-mn blueprint run --folder . --detached --follow-seconds 0
+mn blueprint run . --detached --follow-seconds 0
 mn run show <run-id>
 ```
 

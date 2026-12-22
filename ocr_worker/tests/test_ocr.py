@@ -174,7 +174,7 @@ def test_recursive_images_pdf_office_and_explicit_exclusions(worker, monkeypatch
         assert source.read_bytes() == b"synthetic Office source"
         return rendered
 
-    monkeypatch.setattr("domain.documents.render_office", render)
+    monkeypatch.setattr("domain.documents.render_office_pdf", render)
     for suffix in (".docx", ".pptx", ".xlsx"):
         (nested / ("office" + suffix)).write_bytes(b"synthetic Office source")
     worker.execute()
@@ -249,20 +249,20 @@ def test_no_valid_documents_reports_failure_without_model_use(worker):
 def test_empty_or_unsupported_folder_never_dispatches(worker):
     (worker.folder / "source.png").unlink()
     (worker.folder / "notes.txt").write_text("No supported source")
-    with pytest.raises(ValueError, match="no supported documents"):
+    with pytest.raises(ValueError, match="no supported files"):
         worker.execute()
     assert not worker.calls
 
 
 def test_conversion_failure_is_reported_per_file(worker, monkeypatch):
-    from domain.office import DocumentInputError
+    from mn_nvidia_ocr_skill.office import OfficeRenderError
 
     (worker.folder / "damaged.docx").write_bytes(b"bad Office source")
 
     def invalid(*args, **kwargs):
-        raise DocumentInputError("Office document could not be rendered to PDF")
+        raise OfficeRenderError("Office document could not be rendered to PDF")
 
-    monkeypatch.setattr("domain.documents.render_office", invalid)
+    monkeypatch.setattr("domain.documents.render_office_pdf", invalid)
     worker.execute()
     assert batch(worker)["failed_count"] == 1
     assert len(worker.calls) == 1

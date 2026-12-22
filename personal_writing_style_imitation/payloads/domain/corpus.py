@@ -2,17 +2,13 @@
 
 import hashlib
 import json
-import mailbox
 import re
 import tempfile
-import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
-from email.parser import BytesParser
-from email.policy import default
-from email.utils import getaddresses
-from html.parser import HTMLParser
 from pathlib import Path
+
+from mn_email_archive_skill import authored_messages, normalize_text
 
 from .prompts import MAX_WORDS, bounded_text, writing_prompt
 from .store import (
@@ -41,115 +37,19 @@ class Sample:
     subject: str = ""
 
 
-def clean(text):
-    normalized = unicodedata.normalize(
-        "NFC", text.replace("\r\n", "\n").replace("\r", "\n")
-    )
-    return normalized.replace("\x00", "").strip("\n")
-
-
-class AuthoredHtml(HTMLParser):
-    VOID_TAGS = {
-        "area",
-        "base",
-        "br",
-        "col",
-        "embed",
-        "hr",
-        "img",
-        "input",
-        "link",
-        "meta",
-        "param",
-        "source",
-        "track",
-        "wbr",
-    }
-
-    def __init__(self):
-        super().__init__()
-        self.parts = []
-        self.ignored = []
-
-    def handle_starttag(self, tag, attrs):
-        if self.ignored:
-            if tag not in self.VOID_TAGS:
-                self.ignored.append(tag)
-            return
-        classes = set((dict(attrs).get("class") or "").split())
-        if tag in {"blockquote", "script", "style", "head"} or classes & {
-            "gmail_quote",
-            "yahoo_quoted",
-            "protonmail_quote",
-        }:
-            if tag not in self.VOID_TAGS:
-                self.ignored.append(tag)
-        elif tag in {"p", "div", "li", "br"}:
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag):
-        if tag in self.ignored:
-            while self.ignored.pop() != tag:
-                continue
-
-    def handle_data(self, data):
-        if not self.ignored:
-            self.parts.append(data)
-
-
-def authored_body(message):
-    part = message.get_body(preferencelist=("plain", "html"))
-    if part is None:
-        return ""
-    text = part.get_content(errors="replace")
-    if part.get_content_subtype() == "html":
-        parser = AuthoredHtml()
-        parser.feed(text)
-        parser.close()
-        text = "".join(parser.parts)
-    original = []
-    for line in clean(text).split("\n"):
-        if re.match(
-            r"^(?:On .+ wrote:|-- $|-{2,}\s*(?:Original|Forwarded) Message\s*-*)$",
-            line.strip("\r"),
-            re.I,
-        ):
-            break
-        if not line.lstrip().startswith(">"):
-            original.append(line)
-    return "\n".join(original).strip("\n")
-
-
 def mail_samples(path, authors):
     if not authors:
         raise ValueError(
             "Supply the author's email address with --author when importing an mbox."
         )
-    parser = BytesParser(policy=default)
-    archive = mailbox.mbox(path, factory=parser.parse, create=False)
-    try:
-        for message in archive:
-            sender = {
-                address.casefold()
-                for _, address in getaddresses(message.get_all("From", []))
-            }
-            if len(sender) != 1 or not sender <= authors:
-                continue
-            subject = re.sub(
-                r"^(?:\s*(?:re|fwd?|aw)\s*:\s*)+",
-                "",
-                str(message.get("Subject", "")),
-                flags=re.I,
-            )
-            references = re.findall(r"<[^>]+>", str(message.get("References", "")))
-            body = authored_body(message)
-            if body.strip():
-                thread = subject.casefold().strip() or next(
-                    iter(references), str(message.get("Message-ID") or digest(body))
-                )
-                yield Sample(body, f"mail:{thread}", "email", subject=subject)
-    finally:
-        archive.close()
+    for mail in authored_messages(path, authors):
+        thread = (
+            mail.subject.casefold().strip()
+            or next(iter(mail.references), "")
+            or mail.message_id
+            or digest(mail.text)
+        )
+        yield Sample(mail.text, f"mail:{thread}", "email", subject=mail.subject)
 
 
 def document_text(path):
@@ -176,7 +76,7 @@ def read_samples(folder, authors, kind, pairs=None):
             if suffix == ".mbox":
                 yield from mail_samples(item, authors)
             elif suffix in TEXT_SUFFIXES | DOCUMENT_SUFFIXES:
-                body = clean(document_text(item))
+                body = normalize_text(document_text(item))
                 if body.strip():
                     yield Sample(
                         body,
@@ -212,7 +112,7 @@ def read_samples(folder, authors, kind, pairs=None):
                 or not group.strip()
             ):
                 raise ValueError(f"Invalid kind or group on draft pair line {line_no}.")
-            yield Sample(clean(final), group, pair_kind, draft=clean(draft))
+            yield Sample(normalize_text(final), group, pair_kind, draft=normalize_text(draft))
 
 
 def segments(text, max_chars=2400):

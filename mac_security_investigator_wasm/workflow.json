@@ -9,6 +9,38 @@
   "dynamic": {
     "enabled": false
   },
+  "motifs": [
+    {
+      "uses": "mn-motifs.linear_four@1",
+      "sha256": "46b11e3e204446546edf5f953c9b8b51a6e462c9e0bd86b7346fad7e12e9c1b2",
+      "bindings": {
+        "prepare": {
+          "step": "capture_mac_evidence",
+          "agents": [
+            "evidence_observer"
+          ]
+        },
+        "process": {
+          "step": "reconcile_evidence_history",
+          "agents": [
+            "history_reconciler"
+          ]
+        },
+        "assess": {
+          "step": "investigate_temporal_behavior",
+          "agents": [
+            "security_assessor"
+          ]
+        },
+        "publish": {
+          "step": "publish_security_review",
+          "agents": [
+            "report_publisher"
+          ]
+        }
+      }
+    }
+  ],
   "steps": [
     {
       "id": "capture_mac_evidence",
@@ -23,11 +55,16 @@
         }
       },
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "evidence_observer",
           "fields": {},
-          "output_field": "result"
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
+          }
         }
       }
     },
@@ -36,9 +73,6 @@
       "kind": "stage",
       "label": "Reconcile evidence history",
       "goal": "Commit immutable evidence to the Job history.",
-      "needs": [
-        "capture_mac_evidence"
-      ],
       "control": {
         "timeout_seconds": 300,
         "retry": {
@@ -46,9 +80,7 @@
         }
       },
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "history_reconciler",
           "fields": {
             "previous": {
               "$ref": "upstream",
@@ -58,7 +90,14 @@
               ]
             }
           },
-          "output_field": "result"
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
+          }
         }
       }
     },
@@ -67,9 +106,6 @@
       "kind": "stage",
       "label": "Assess security signals",
       "goal": "Check live records for review signals and bind findings to retained evidence.",
-      "needs": [
-        "reconcile_evidence_history"
-      ],
       "control": {
         "timeout_seconds": 300,
         "retry": {
@@ -77,9 +113,7 @@
         }
       },
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "security_assessor",
           "fields": {
             "previous": {
               "$ref": "upstream",
@@ -89,7 +123,14 @@
               ]
             }
           },
-          "output_field": "result"
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
+          }
         }
       }
     },
@@ -98,9 +139,6 @@
       "kind": "sink",
       "label": "Publish security report",
       "goal": "Publish a web report with the assessment, evidence and observation coverage.",
-      "needs": [
-        "investigate_temporal_behavior"
-      ],
       "control": {
         "timeout_seconds": 300,
         "retry": {
@@ -108,9 +146,7 @@
         }
       },
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "report_publisher",
           "fields": {
             "previous": {
               "$ref": "upstream",
@@ -120,7 +156,14 @@
               ]
             }
           },
-          "output_field": "result"
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
+          }
         }
       }
     }

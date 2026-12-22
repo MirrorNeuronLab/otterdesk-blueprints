@@ -86,8 +86,7 @@ def publish_comparison(block, batch, inputs):
 
 
 def _publish_comparison(block, batch, inputs):
-    from mn_web_report_skill import asset_bytes, asset_names
-    from mn_sdk_web_ui import static_run_report_handle
+    from mn_web_report_skill import asset_bytes, asset_names, publish_report_page
 
     _publish(
         block,
@@ -204,30 +203,24 @@ def _publish_comparison(block, batch, inputs):
                 projection["preview_note"] = (
                     "Some page previews are unavailable. Open the original file to compare."
                 )
-        page = ArtifactWrite(
-            "page",
-            "web/" + destination["page"],
-            render(projection, files, summary),
-            kind="html",
-            required=False,
-        )
+        page = render(projection, files, summary)
         if destination["page"] == "index.html":
             entry_page = page
         else:
-            _publish(block, [page], identity + "-page")
-    # Publish the entry only after its linked assets and sibling pages exist.
-    _publish(block, [entry_page], "index")
-    handle = json.dumps(
-        static_run_report_handle(
-            block.store.run_dir, "web/index.html", title="OCR report", optional=True
-        )
-    ).encode()
-    _publish(
-        block,
-        [
-            ArtifactWrite(
-                "web_ui", "web_ui.json", handle, kind="json", required=False, mode=0o644
+            _publish(
+                block,
+                [
+                    ArtifactWrite(
+                        "page",
+                        "web/" + destination["page"],
+                        page,
+                        kind="html",
+                        required=False,
+                    )
+                ],
+                identity + "-page",
             )
-        ],
-        "handle",
+    # Publish the entry only after its linked assets and sibling pages exist.
+    publish_report_page(
+        block, lambda: entry_page, title="OCR report", name="comparison", optional=True
     )

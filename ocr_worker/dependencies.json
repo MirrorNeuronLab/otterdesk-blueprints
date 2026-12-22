@@ -1,13 +1,5 @@
 {
   "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/dependencies.schema.json",
-  "agents": [
-    {
-      "name": "mn-worker-python-docker-agent",
-      "source": "gar",
-      "type": "pip",
-      "version": ">=1.3.58,<2"
-    }
-  ],
   "packages": [
     {
       "name": "mirrorneuron-python-sdk",
@@ -60,19 +52,19 @@
       "version": "1.0.0",
       "sha256": "4dbf52c0602fd05faa583d188c9569d367886477181f6005cacae7cb9a9f6d42",
       "service": "ocr",
-      "client_version": ">=1.4.1.dev36,<2"
+      "client_version": ">=2.0.3.dev9,<3"
     },
     {
       "name": "mirrorneuron-folder-files-skill",
       "source": "gar",
       "type": "pip",
-      "version": ">=1.4.1.dev13,<2"
+      "version": ">=2.0.3.dev5,<3"
     },
     {
       "name": "mirrorneuron-web-report-skill",
       "source": "gar",
       "type": "pip",
-      "version": ">=1.4.1.dev10,<2"
+      "version": ">=2.0.3.dev5,<3"
     }
   ]
 }

@@ -210,7 +210,6 @@ def _python_artifact(tmp_path, monkeypatch, example):
             return {"__fallback__": True}  # the same unusable answer the Wasm host gives
 
     monkeypatch.syspath_prepend(str(PYTHON_BLUEPRINT / "payloads"))
-    _shim_actor_review_agent(monkeypatch)
     for name in [m for m in list(__import__("sys").modules) if m == "domain" or m.startswith("domain.")]:
         monkeypatch.delitem(__import__("sys").modules, name)
     monkeypatch.setenv("MN_JOB_OUTPUT_DIR", str(tmp_path / "output"))
@@ -230,36 +229,6 @@ def _python_artifact(tmp_path, monkeypatch, example):
     reviewed = m["case_review"].review_procurement_case(block, {"case_assessment": case})
     m["reporting"].publish_report(block, {"previous": audited, "case_review": reviewed})
     return block.store.read_path("final_artifact.json")
-
-
-def _shim_actor_review_agent(monkeypatch):
-    """Stand in for the actor-review agent package when this checkout lacks it."""
-    import sys
-    import types
-    try:
-        importlib.import_module("mn_prototype_actor_review_agent.actors")
-        return
-    except ModuleNotFoundError:
-        pass
-    actors = types.ModuleType("mn_prototype_actor_review_agent.actors")
-
-    def resolve_actor_specs(config, actor_ids):
-        agents = ((config.get("llm") or {}).get("agents") or {})
-        return {i: dict(agents[i]) for i in actor_ids if isinstance(agents.get(i), dict)}
-
-    def llm_usage(llm):
-        keys = ("provider", "model", "fallback_calls", "input_tokens", "output_tokens", "total_tokens", "estimated_tokens")
-        return {k: getattr(llm, k, 0) for k in keys}
-
-    def get_actor_llm_client(config, _spec):
-        raise AssertionError("The parity run passes its own model")
-
-    actors.resolve_actor_specs, actors.llm_usage, actors.get_actor_llm_client = (
-        resolve_actor_specs, llm_usage, get_actor_llm_client)
-    package = types.ModuleType("mn_prototype_actor_review_agent")
-    package.actors = actors
-    monkeypatch.setitem(sys.modules, "mn_prototype_actor_review_agent", package)
-    monkeypatch.setitem(sys.modules, "mn_prototype_actor_review_agent.actors", actors)
 
 
 VOLATILE = {"run_id", "path", "provider", "model", "retrieved_at", "created_at", "updated_at",

@@ -1,33 +1,52 @@
 # Runtime DAG Flow Patterns
 
 Every catalog blueprint is submitted to MirrorNeuron Core as `flow.steps` and
-`flow.graph.edges`. The source-manifest compiler derives those fields from a
-step's `requires` and `provides` contracts, or uses explicit `workflow.edges`
-when a custom event route is required. `trigger_rule` is evaluated by the Core
+`flow.graph.edges`. The compiler derives those fields from each step's
+`needs` and from the shared graphs bound in `workflow.motifs`. `trigger_rule` is evaluated by the Core
 workflow ledger, not only displayed in the UI.
+
+## Shared graphs
+
+`mn-motifs` holds graphs that more than one blueprint can bind. Bind one in
+`workflow.motifs` when it fits, and leave `needs` out of the steps it orders.
+
+| Graph | Shape | Used by |
+| --- | --- | --- |
+| `linear_four` | prepare → process → assess → publish | Mac Security Investigator (Wasm) |
+| `evidence_decision` | frame → gather → assess and compare in parallel → audit the comparison → review both → publish | Procurement Manager (Wasm) |
+| `plan_fan_out_join`, `work_publish` | plan → research items in parallel → join; then write → publish | VC Assistant, all three versions |
+| `linear_three`, `bounded_child_rounds` | ordered preparation, then bounded rounds of child work | Litigation Analyst (Wasm) |
+| `verification_review` | admit → capture → check → report | The four software verifiers |
+
+The [mn-motifs README](https://github.com/MirrorNeuronLab/mn-motifs) lists every
+graph and says how to choose one.
 
 ## Patterns in this catalog
 
 | Blueprint | Runtime flow pattern |
 | --- | --- |
-| Computer Use | Serial local Mac batch: freeze task/rules → operate through the dedicated native helper with human help and Membrane navigation recall → publish observed result and action audit. |
-| Mac security investigator | Serial bounded batch: capture unified logs → reconcile persistent diagnostic history → evaluate available evidence → publish review. Idle between user-initiated runs; no OS file inspection. |
-| CCTV Operator | Native NVIDIA Compose service with one SDK-monitored operator consuming streaming video captions until stopped. |
+| CCTV Operator | One monitored service step. A video microservice outside the sandbox reads cameras; the operator reads its observations until stopped. |
+| Computer Use | Serial local Mac batch: freeze task and rules → operate through the native helper with human help → publish the observed result and action audit. |
+| CT Reader | One step: validate a CT volume, ask the model and publish an experimental review. |
+| DeepStream Hotel Tracker | Two checks lead to one monitored live service. |
 | Drug Discovery Research Assistant | Bounded discovery batch: one cycle evaluates five distinct molecules, then review and reporting complete the run. |
-| Web Lab Operator | One monitored Isaac Sim service renders and observes the manually controlled OpenUSD workcell until paused or stopped. |
-| Financial Advisor | Ordered regulated-state pipeline: packet intake, household analysis, tax review, portfolio risk, public guidance, reconciliation, and publication. |
+| LiDAR Scene Builder | A sandboxed Wasm header check gates the container that converts the scan. |
 | Litigation Analyst | Fixed parent DAG with LLM-planned child rounds for evidence collection, hypothesis assessment and independent finding review. |
-| Legal Assistant | Fork/join: document reading fans out to invoice and contract review lanes; evidence reconciliation waits for both. |
-| Procurement Manager | Evidence preparation forks to a structured case assessment and the existing market, cost, risk, and recommendation path; publication joins both branches into a review-only packet. |
-| Research Assistant | Evidence preparation forks to independent coverage and experiment-readiness assessments; the autonomous hypothesis step joins both before verification and publication. |
+| Mac Security Investigator | Serial bounded batch: capture unified logs → reconcile diagnostic history → evaluate available evidence → publish the review. |
+| OCR Worker | One step reads every document in a folder. A damaged file is reported without stopping the others. |
+| Personal Writing Style Imitation | One step builds the corpus, trains and writes. |
+| Procurement Manager | Evidence preparation forks to a structured case assessment and an option comparison. The comparison is audited, then the case review joins both before publication. |
 | Software Architecture Advisor | Fixed parent DAG with a bounded, runtime-planned child investigation: commit a round, execute deterministically, then replan from evidence. |
-| Software verifier suite | Capture and approve rules, fork source review and a bounded specialist child workflow, then join both reports. Independent checks fan out by role. Timing checks wait for relevant behavior examples. Missing runner inputs can retry once. |
-| VC Assistant | Fan-out/fan-in: ordered evidence preparation leads to seven independent valuation-method scorers, then an all-success score-consistency join. Per-method state files prevent scorer artifact races, while the RAG skill brokers all DuckDB operations through one job-scoped connection. |
+| Software verifier suite | Capture and approve rules, fork source review and a bounded specialist child workflow, then join both reports. |
+| Transcription Worker | Serial batch: scan recordings → prepare audio sections → transcribe. |
+| VC Assistant | Ordered evidence preparation, parallel public research with a join, scoring and audit, then one report per company and a batch summary. |
+| Web Lab Operator | A readiness check leads to one monitored Isaac Sim service that runs until paused or stopped. |
 
 ## Authoring rules
 
-- Use `requires`/`provides` in `mn.workflow/v1` manifests to declare
-  data dependencies. The converter produces the corresponding DAG edges.
+- Bind a shared graph when one fits. Otherwise give each step explicit `needs`.
+- Give the first step `needs: []` when a workflow uses a motif, so that the
+  motif alone orders its slots and parallel slots stay parallel.
 - Use `trigger_rule` on a step for joins and failure-aware transitions. Core
   supports `all_success`, `all_done`, `one_success`, `one_done`, `one_failed`,
   `none_failed_min_one_success`, and `quorum_success` (with `quorum`).
@@ -41,11 +60,11 @@ workflow ledger, not only displayed in the UI.
   gather immutable worker artifacts before reporting. Use Core dynamic scatter
   events when workers themselves must become addressable workflow steps.
 
-Validate a source blueprint and inspect the executable DAG with:
+Validate a source blueprint, then inspect the compiled DAG with:
 
 ```bash
-mn-manifest-converter expand manifest.json --output build/manifest.executable.json
-mn-manifest-converter check manifest.json --against build/manifest.executable.json
+mn blueprint validate ./vc_assistant
+mn-sdk compile ./vc_assistant
 ```
 
 ## Architecture Advisor (`software_architecture_advisor`)

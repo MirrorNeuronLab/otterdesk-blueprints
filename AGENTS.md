@@ -43,9 +43,8 @@ or commit unrelated catalog work.
 ## Scope of blueprint changes
 
 When adding a new blueprint or updating an existing one, treat the MirrorNeuron
-runtime SDK (`mn-python-sdk`), shared blocks (`mn-blueprint-blocks`), API
-(`mn-api`), and shared agents (`mn-agents`) as read-only unless the user
-explicitly requests a code change to the specific component.
+SDK (`mn-sdk`), API (`mn-api`), and shared motifs (`mn-motifs`) as read-only
+unless the user explicitly requests a code change to the specific component.
 
 You may add a new skill as part of blueprint work. Modify an existing skill
 only when the user explicitly requests a change to that skill.
@@ -118,7 +117,7 @@ Agent requirements:
 
 Redis Streams are the live agent-message plane. Filesystem/workflow-state artifacts are the durable data plane. Messages should contain bounded coordination data and artifact references, not confidential documents, research ledgers, or full reports.
 
-When multiple blueprints need the same agent lifecycle composition, entity queue, tool loop, review worker, or artifact-finalization worker, implement it in `mn-agents` and inject blueprint behavior. Do not copy the generic agent implementation into a blueprint.
+When multiple blueprints need the same agent lifecycle composition, entity queue, tool loop, review worker, or artifact-finalization worker, implement it in `mn-motifs` and inject blueprint behavior. Do not copy the generic agent implementation into a blueprint.
 
 ### Skills
 
@@ -203,8 +202,8 @@ Before adding code, ask:
 2. Is it a logical phase contract or internal agent graph? Put it in `payloads/steps/`.
 3. Is it an independently invoked specialist responsibility? Put its entrypoint in `payloads/agents/`.
 4. Is it a reusable capability with no routing or lifecycle ownership? Put it in `mn-skills`.
-5. Is it reusable agent lifecycle/worker composition? Put it in `mn-agents`.
-6. Is it a cross-blueprint Python contract, compiler primitive, or runtime helper? Put it in `mn-python-sdk`.
+5. Is it reusable agent lifecycle/worker composition? Put it in `mn-motifs`.
+6. Is it a cross-blueprint Python contract, compiler primitive, or runtime helper? Put it in `mn-sdk`.
 7. Is it physical workflow execution or Redis delivery semantics? Put it in MirrorNeuron core.
 
 If code fits more than one layer, separate the reusable mechanism from the blueprint-specific policy and inject the latter through a narrow interface.
@@ -280,7 +279,7 @@ python -m pytest tests -q
 git diff --check
 ```
 
-The suite intentionally consumes sibling `mn-python-sdk`, `mn-agents`, and
+The suite intentionally consumes sibling `mn-sdk`, `mn-motifs`, and
 `mn-skills` contracts. Do not copy or vendor those implementations here to make
 a test pass. Live models, network research, cameras, voice services, email, and
 other external side effects are opt-in and are not part of the default catalog

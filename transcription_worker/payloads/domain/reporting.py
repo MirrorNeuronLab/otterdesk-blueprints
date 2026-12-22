@@ -48,6 +48,8 @@ def publish_replay(block, records):
 
 
 def _publish_replay(block, records):
+    from mn_web_report_skill import publish_report_page
+
     recordings = [
         {
             "source": record["source"],
@@ -116,37 +118,12 @@ def _publish_replay(block, records):
                 revision=revision,
             )
         )
-    for index, page in enumerate([*pages[1:], pages[0]]):
+    for index, page in enumerate(pages[1:]):
         receipt = publish_artifact_bundle(
             block, [page], receipt_path=f"{block.root}/replay-page-{index}.json"
         )
         if receipt["warnings"] or receipt.get("delivery_warnings"):
             raise ValueError("Playback page was not delivered")
-
-    def handle():
-        from mn_sdk_web_ui import static_run_report_handle
-
-        return json.dumps(
-            static_run_report_handle(
-                block.store.run_dir,
-                "web/index.html",
-                title="Audio transcript",
-                optional=True,
-            )
-        ).encode()
-
-    publish_artifact_bundle(
-        block,
-        [
-            ArtifactWrite(
-                "web_ui",
-                "web_ui.json",
-                handle,
-                kind="json",
-                required=False,
-                revision=fingerprint(recordings),
-                mode=0o644,
-            )
-        ],
-        receipt_path=block.root + "/replay-handle.json",
+    publish_report_page(
+        block, pages[0].content, title="Audio transcript", name="replay", optional=True
     )

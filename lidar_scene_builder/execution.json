@@ -27,7 +27,7 @@
   "workers": {
     "by_step": {
       "check_scan": {
-        "uses": "mn-agents.worker.wasmtime@1",
+        "uses": "mn-motifs.worker_wasmtime@1",
         "with": {
           "stereotype": ["component_worker"],
           "wasm_component": "wasm/workflow.wasm",
@@ -37,7 +37,7 @@
         }
       },
       "convert_scan": {
-        "uses": "mn-agents.worker.python_docker@1",
+        "uses": "mn-motifs.worker_python_docker@1",
         "with": {
           "policy": { "filesystem": { "read": ["/app"] } },
           "docker_worker_image": "docker_worker",

@@ -1,9 +1,30 @@
 # Shared block ownership
 
-The table maps common work to the SDK that owns it. Blueprints supply domain
-decisions through the v1 authoring API. The historical audit below also covers
-packages that have since left the published catalog. See the current inventory
-in [index.json](index.json) and the [authoring guide](how_to_create_blueprints.md).
+Blueprints supply product decisions, prompts and report wording. Everything else
+has a shared owner:
+
+- `mn-sdk` owns steps, checkpoints, inputs and publication.
+- `mn-skills` owns capabilities that more than one product can use.
+- `mn-motifs` owns workflow shapes, worker templates and decision components.
+
+Look here before you write a helper. See the current inventory in
+[index.json](index.json) and the [authoring guide](how_to_create_blueprints.md).
+
+## Shared skills for common work
+
+| Work | Skill | Used by |
+| --- | --- | --- |
+| Publish a report page and the handle that opens it | `web_report_skill`: `publish_report_page`, or `publish_optional_report_page` when the run is complete without the page | CT Reader, OCR Worker, Transcription Worker, Procurement Manager, VC Assistant (Docker and Native) |
+| Freeze a folder of input files | `folder_files_skill`: `capture_folder` | OCR Worker, Transcription Worker |
+| Publish a run's reports as sources for later conversations | `docs_to_markdown_skill`: `publish_run_reports` | Litigation Analyst, Procurement Manager |
+| Reject model claims without support: unknown references, invented numbers, quotes that are not in the source | `grounded_output_skill`: `GroundedCheck` | Procurement Manager |
+| Read what one person wrote from an email archive | `email_archive_skill`: `authored_messages` | Personal Writing Style Imitation |
+| Render Word, Excel and PowerPoint files to PDF before OCR | `nvidia_ocr_skill.office`: `render_office_pdf` | OCR Worker |
+| Serve the pinned OCR and transcription models | `nvidia_ocr_skill/runtime` and `nvidia_transcribe_skill/runtime` | OCR Worker, Transcription Worker |
+
+These helpers need skills version 2.0.3 or later. Each skill's README has an example.
+
+## Shared SDK mechanics
 
 | Mechanic | Shared owner | Blueprint responsibility |
 | --- | --- | --- |
@@ -25,27 +46,28 @@ conflicting explicit aliases fail. Original operator configuration remains immut
 contain the selected runtime paths. Full credential-bearing configuration is not
 copied into input artifacts.
 
-## Catalog audit
+## What stays in each blueprint
 
-| Blueprint | Shared behavior used after the audit |
+| Blueprint | Policy it owns |
 | --- | --- |
-| Drug Discovery | Input capture, runtime destinations, evidence reads, receipt delivery, atomic files, config merge/read helpers |
-| Financial Advisor | Input aliases/defaults, input saving, runtime destinations, evidence reads, common capability dispatch/replay, observed model outcomes and usage, receipt delivery, timestamp helper |
-| Procurement Manager | Input defaults and paths, input saving, runtime destination, evidence reads, receipt delivery |
-| Research Assistant | Input defaults with its existing empty-answer policy, input saving, runtime destination, evidence reads, receipt delivery |
-| VC Assistant | Input capture, linked paths, runtime destination, existing portable file capture and scoped checkpoints; redundant slug wrapper removed |
-| Software Architecture Advisor | Input capture and paths, runtime destination, nested evidence verification, atomic snapshots/history; domain snapshot and catalog authority checks retained |
-| Software verifier suite | Input capture and paths, Job directory, existing common atomic writes and publication primitives; software-rule policy retained |
-| Computer Use | Input defaults and paths, checkpoints, and publication through SDK APIs. The native helper owns desktop permissions. |
-| CT Reader | Shared input capture before the existing native computation block; medical-research input policy retained |
-| Litigation Analyst | Input capture and paths, atomic identity-ledger storage, existing scoped checkpoints and file validation; citation checks, legal scope and archive-link layout retained |
-| Mac Security Investigator | Shared Job directory and existing stock report publication; host epoch and temporal evidence policy retained |
-| CCTV Operator | Compose microservice for cameras and NVIDIA models plus one SDK-monitored streaming operator, durable caption accounts and final activity publication |
-| Microduck Controller | Existing controlled-operation, event-processing and monitored-service blocks; shared atomic state publication; simulator and operator command policy retained |
-| ROS AMR Controller | Already uses stock Compose lifecycle; only robot-specific result content remains in its finalizer |
-| Web Lab Operator | Stock monitored service, Web UI binding and claims, and atomic snapshot publication. The blueprint owns USD assets, simulated controls and observed equipment state. |
-| GTM Planner | Existing shared runtime configuration, workflow storage and monitored lifecycle; campaign planning/approval policy retained |
-| GTM Executor | Existing shared runtime configuration and monitored lifecycle; recipient suppression, transactional send receipts and uncertain-send policy retained |
+| CCTV Operator | Camera goals, verdict rules and caption accounts |
+| Computer Use | Task rules and result wording. The native helper owns desktop permissions. |
+| CT Reader | Medical-research input limits and report qualifications |
+| DeepStream Hotel Tracker, Web Lab Operator | Scene assets, thresholds and operator commands |
+| Drug Discovery | Candidate, screening and evidence rules |
+| GTM Planner, GTM Executor | Campaign approval, recipient suppression, send receipts and uncertain sends |
+| LiDAR Scene Builder | Scan limits, scene layout and preview |
+| Litigation Analyst | Citation checks, legal scope and archive links |
+| Mac Security Investigator | Review signals, host epochs and evidence history |
+| OCR Worker, Transcription Worker | Accepted formats, limits, output layout and entry page |
+| Personal Writing Style Imitation | Corpus selection, training and evaluation |
+| Procurement Manager | Purchase economics, review rules and packet wording |
+| Software Architecture Advisor | Aspect catalog, review tasks and authority checks |
+| Software verifiers | Check definitions and review rules |
+| VC Assistant | Scoring policy, research questions and company reports |
+
+Pairs such as `procurement_manager` and `procurement_manager_wasm` share product
+policy but run different code, so each keeps its own domain folder.
 
 Stable domain identifiers deliberately retain their existing serialization and
 hashing rules. Changing these while extracting a generic helper could invalidate

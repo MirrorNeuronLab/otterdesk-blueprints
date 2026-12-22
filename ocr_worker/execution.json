@@ -5,7 +5,7 @@
   },
   "defaults": {
     "worker": {
-      "uses": "mn-agents.worker.python_docker@1",
+      "uses": "mn-motifs.worker_python_docker@1",
       "with": {
         "build_context": ".",
         "docker_worker_image": "docker_worker",

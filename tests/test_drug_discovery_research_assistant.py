@@ -166,7 +166,7 @@ def test_drug_discovery_manifest_uses_source_format_and_shared_blocks():
         "binding_evaluation",
         "ranking_reporting",
     }
-    assert gpu_worker["uses"] == "mn-agents.worker.python_docker@1"
+    assert gpu_worker["uses"] == "mn-motifs.worker_python_docker@1"
     assert gpu_worker["with"]["gpus"] == "all"
     assert gpu_worker["with"]["command"] == [
         "/opt/mn-venv/bin/python3",

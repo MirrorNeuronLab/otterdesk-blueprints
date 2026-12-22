@@ -81,16 +81,16 @@ contain only bounded counts and artifact references.
 
 The model recipe pins the published `homerquan/nvidia-ocr` image index for Linux
 amd64 and arm64 by SHA-256. The model build uses NVIDIA's pinned multi-architecture
-PyTorch base and the blueprint's bundled OCR loader, which admits both Linux CPU
-architectures while requiring
-CUDA. The former amd64-only image could not be pulled on Spark. First startup
+PyTorch base and the shared OCR skill's loader, which admits both Linux CPU
+architectures and requires CUDA. The former amd64-only image could not be pulled on Spark. First startup
 compiles the CUDA extension for the actual GPU; the first inference downloads
 pinned multilingual weights. Both are cached. Worker and model use the Job's
 existing GPU allocation. Document bytes stay on the admitted execution node.
 
-Model rebuild sources are in `payloads/model/`; build with `payloads/` as the
-context. Publish an image index containing Linux amd64 and arm64, then pin its
-digest in `execution.json`. Workers build their own Python 3.12/LibreOffice image.
+The [NVIDIA OCR skill](https://github.com/MirrorNeuronLab/mn-skills/blob/main/nvidia_ocr_skill/references/runtime.md)
+owns the model service source and its build steps. After publishing an image index for
+both architectures, pin its digest in `execution.json`. Workers build their own Python
+3.12/LibreOffice image.
 Local mode resolves declared sibling skills (`MN_USE_LOCAL_SKILLS=1`); binary
 mode requires a published folder-files skill satisfying `dependencies.json`.
 Reprepare the co-worker after updating its blueprint so the saved definition

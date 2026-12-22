@@ -122,7 +122,7 @@ Run a checked-in folder directly:
 
 ```bash
 cd <blueprint_id>
-mn blueprint run --folder .
+mn blueprint run .
 ```
 
 Run repository tests:
@@ -150,8 +150,8 @@ Run-input configuration uses the shared SDK block helpers in
 The SDK owns default/override merging, linked input paths and immutable saved
 input artifacts. Blueprint hooks retain domain normalization and validation.
 Use an updated SDK and reprepare existing Job definitions after this change.
-See [shared block ownership and the catalog audit](SHARED_BLOCKS.md) for the
-remaining runtime, evidence, file, and publication boundaries.
+See [shared block ownership](SHARED_BLOCKS.md) before you write a helper. It lists
+the shared skills and SDK functions, and what each blueprint keeps for itself.
 
 ## Persistent co-worker conversation
 
@@ -167,8 +167,8 @@ command, and excludes credentials, private source data, and unrestricted
 artifacts from its responses.
 
 The catalog contract tests also expect this repository to live beside the companion
-`mn-skills` and `mn-agents` folders because they import shared blueprint support
-helpers and render shared agent templates.
+`mn-sdk`, `mn-skills` and `mn-motifs` folders because they import shared helpers
+and render shared worker templates.
 
 ## Catalog
 

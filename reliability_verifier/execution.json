@@ -44,7 +44,7 @@
   },
   "defaults": {
     "worker": {
-      "uses": "mn-agents.worker.wasmtime@1",
+      "uses": "mn-motifs.worker_wasmtime@1",
       "with": {
         "stereotype": [
           "component_worker"

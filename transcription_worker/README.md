@@ -96,10 +96,9 @@ amd64 and arm64. The `0.2.0` image tag also serves Jobs prepared with the older
 recipe. New Jobs use the `0.2.1` model recipe identity so the runtime can keep
 both Docker configurations separate.
 
-`payloads/model/replay.Dockerfile` adds the timestamp-enabled entrypoint to the
-pinned base. Publish both architectures and verify the registry digest before
-updating the model recipe. Full rebuild sources remain in
-`payloads/model/Dockerfile`. On the first transcription, the SDK starts the
+The [NVIDIA transcribe skill](https://github.com/MirrorNeuronLab/mn-skills/blob/main/nvidia_transcribe_skill/references/runtime.md)
+owns the model service source and its build steps. Publish both architectures and verify
+the registry digest before updating the model recipe. On the first transcription, the SDK starts the
 model, downloads the pinned NVFP4 checkpoint and caches weights and kernels
 under its managed volume. Job preparation, folder discovery and audio
 normalization do not download model weights. Model and worker operations reuse

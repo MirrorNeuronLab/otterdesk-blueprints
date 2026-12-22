@@ -498,7 +498,7 @@ def test_conversation_publication_rejects_linked_report(modules, tmp_path):
     (run / REPORTS[0]).unlink()
     (run / REPORTS[0]).symlink_to(external)
     output = tmp_path / "output"
-    with pytest.raises(ValueError, match="regular output"):
+    with pytest.raises(ValueError, match="complete published reports"):
         publish_outputs({"run_dir": run, "output_folder": output})
     assert not output.exists()
 

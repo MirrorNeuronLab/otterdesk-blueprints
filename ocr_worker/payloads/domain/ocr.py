@@ -2,8 +2,9 @@
 
 from pathlib import Path
 
-from mn_nvidia_ocr_skill import MODEL_REVISION, SOURCE_MODEL, validate_result
+from mn_nvidia_ocr_skill import MODEL_REVISION, SOURCE_MODEL, read_response
 from mn_nvidia_ocr_skill.contracts import MERGE_LEVELS
+from mn_nvidia_ocr_skill.office import OfficeRenderError
 from mn_sdk.blueprint.context import source_manifest
 from mn_sdk.blueprint.hooks import ProcessingProgress, fingerprint, report_activity
 from mn_sdk.blueprint.inputs import capture_declared_inputs
@@ -11,13 +12,11 @@ from mn_sdk.blueprint.models import model_request, skill_service_model
 from mn_sdk.blueprint.outputs import publish_artifact_bundle
 from mn_sdk_common.publication import ArtifactWrite
 
-from .documents import prepare_document, snapshot_folder
-from .office import DocumentInputError
+from .documents import DocumentInputError, prepare_document, snapshot_folder
 from .reporting import publish_comparison
 
 
 def _publish_document(block, item, prepared, result):
-    result = validate_result(result, input_sha256=prepared["input_sha256"])
     prefix = "documents/" + item["source"] + "/"
     report = block.store.commit(prefix + "ocr_result.json", result, kind="ocr_result")
     text = "\n\n".join(page["text"] for page in result["pages"]) + "\n"
@@ -88,7 +87,7 @@ def run(block, inputs):
         def prepare(item=item):
             try:
                 return prepare_document(block, item)
-            except DocumentInputError as error:
+            except (DocumentInputError, OfficeRenderError) as error:
                 return {"error": str(error)}
 
         prepared = block.read_checkpoint(
@@ -126,12 +125,14 @@ def run(block, inputs):
             },
         }
         key = fingerprint(item["source"])
-        response = model_request(block, request, key=key)
-        if response.get("merge_level") != merge:
-            raise ValueError("OCR response does not match requested text grouping")
-        records.append(_publish_document(block, item, prepared, response))
+        result = read_response(
+            model_request(block, request, key=key),
+            input_sha256=prepared["input_sha256"],
+            merge_level=merge,
+        )
+        records.append(_publish_document(block, item, prepared, result))
         progress.record_model_response(
-            block, request, key=key, units=len(response["pages"])
+            block, request, key=key, units=len(result["pages"])
         )
     progress.finish()
     succeeded = sum(item["status"] == "completed" for item in records)

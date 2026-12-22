@@ -6,7 +6,7 @@ from pathlib import Path
 import pypdfium2 as pdfium
 from PIL import Image, UnidentifiedImageError
 
-from mn_folder_files_skill import ScanLimits, scan_folder
+from mn_folder_files_skill import ScanLimits, capture_folder
 from mn_nvidia_ocr_skill import detect_document_suffix
 from mn_nvidia_ocr_skill.contracts import (
     MAX_INPUT_BYTES,
@@ -14,67 +14,22 @@ from mn_nvidia_ocr_skill.contracts import (
     MAX_PIXELS,
     SUFFIXES,
 )
+from mn_nvidia_ocr_skill.office import OFFICE_SUFFIXES, render_office_pdf
 from mn_sdk.blueprint.hooks import fingerprint
-from mn_sdk.blueprint.outputs import capture_file, materialize_file
+from mn_sdk.blueprint.outputs import materialize_file
 
-from .office import DocumentInputError, render_office
 
-OFFICE_SUFFIXES = {
-    ".doc",
-    ".docx",
-    ".docm",
-    ".odt",
-    ".rtf",
-    ".ppt",
-    ".pptx",
-    ".pptm",
-    ".pps",
-    ".ppsx",
-    ".odp",
-    ".xls",
-    ".xlsx",
-    ".xlsm",
-    ".xlsb",
-    ".ods",
-}
+class DocumentInputError(ValueError):
+    """A source cannot be prepared; safe to report without document contents."""
 
 
 def snapshot_folder(block, folder):
-    inventory = scan_folder(
+    return capture_folder(
+        block,
         folder,
         suffixes=SUFFIXES | OFFICE_SUFFIXES,
-        check=block.check,
         limits=ScanLimits(max_file_bytes=MAX_INPUT_BYTES),
     )
-    if not inventory.files:
-        raise ValueError("Source folder contains no supported documents")
-    records = []
-    total_bytes = 0
-    for item in inventory.files:
-        block.check()
-        ref = capture_file(block, item.path, key=item.relative_path)
-        info = block.store.read(ref)
-        total_bytes += info["size_bytes"]
-        if (
-            info["size_bytes"] > MAX_INPUT_BYTES
-            or total_bytes > ScanLimits().max_total_bytes
-        ):
-            raise ValueError("Captured documents exceed the folder byte limits")
-        records.append(
-            {
-                "source": item.relative_path,
-                "source_sha256": info["sha256"],
-                "size_bytes": info["size_bytes"],
-                "file": ref.to_dict(),
-            }
-        )
-    return {
-        "files": records,
-        "skipped": [
-            {"source": item.relative_path, "reason": "unsupported_format"}
-            for item in inventory.excluded
-        ],
-    }
 
 
 def validate_document(data, suffix):
@@ -115,7 +70,7 @@ def prepare_document(block, item):
         path=block.root + "/inputs/" + fingerprint(item["source"]) + suffix,
     )
     if suffix in OFFICE_SUFFIXES:
-        data = render_office(source, check=block.check, max_bytes=MAX_INPUT_BYTES)
+        data = render_office_pdf(source, check=block.check, max_bytes=MAX_INPUT_BYTES)
         suffix = ".pdf"
         ref = block.store.commit_bytes(
             block.root + "/rendered/" + fingerprint(item["source"]) + ".pdf",

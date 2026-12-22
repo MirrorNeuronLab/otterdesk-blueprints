@@ -54,7 +54,7 @@ def test_pdf_office_failure_and_skipped_navigation(worker, monkeypatch):
     (worker.folder / "slides.pptx").write_bytes(b"synthetic office bytes")
     (worker.folder / "broken.pdf").write_bytes(b"%PDF-corrupt")
     (worker.folder / "notes.txt").write_text("Unsupported")
-    monkeypatch.setattr("domain.documents.render_office", lambda *a, **k: pdf_bytes(3))
+    monkeypatch.setattr("domain.documents.render_office_pdf", lambda *a, **k: pdf_bytes(3))
     worker.execute()
     entry = worker.store.path("web/index.html")
     view = projection(entry)
@@ -102,6 +102,8 @@ def test_optional_report_failure_cannot_lose_authoritative_results(
 
     if stage == "render":
         monkeypatch.setattr(reporting, "render", fail)
+    elif stage == "handle":
+        monkeypatch.setattr("mn_sdk_web_ui.static_run_report_handle", fail)
     else:
         monkeypatch.setattr(reporting, "_publish", publish_or_fail)
     output = worker.execute()

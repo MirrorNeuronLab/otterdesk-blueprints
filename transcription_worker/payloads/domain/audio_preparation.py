@@ -2,12 +2,12 @@
 
 from pathlib import Path
 
-from mn_folder_files_skill import ScanLimits, scan_folder
+from mn_folder_files_skill import ScanLimits, capture_folder
 from mn_nvidia_transcribe_skill import prepare_audio
 from mn_sdk.blueprint.context import load_runtime_config
 from mn_sdk.blueprint.hooks import fingerprint
 from mn_sdk.blueprint.inputs import capture_declared_inputs
-from mn_sdk.blueprint.outputs import capture_file, materialize_file
+from mn_sdk.blueprint.outputs import materialize_file
 
 
 INVENTORY_PATH = "transcription/audio-inventory.json"
@@ -20,29 +20,12 @@ def _snapshot(block, folder):
         for item in staging
         if item["config_path"] == "inputs.payload.input_folder"
     )
-    inventory = scan_folder(
+    return capture_folder(
+        block,
         folder,
         suffixes=extensions,
         limits=ScanLimits(max_files=100, max_file_bytes=256 * 1024**2),
-        check=block.check,
-    )
-    if not inventory.files:
-        raise ValueError("Audio folder contains no supported audio files")
-    records = []
-    for item in inventory.files:
-        block.check()
-        relative = item.relative_path
-        ref = capture_file(block, item.path, key=relative)
-        info = block.store.read(ref)
-        records.append(
-            {
-                "source": relative,
-                "source_sha256": info["sha256"],
-                "size_bytes": info["size_bytes"],
-                "file": ref.to_dict(),
-            }
-        )
-    return records
+    )["files"]
 
 
 def scan(block, inputs):

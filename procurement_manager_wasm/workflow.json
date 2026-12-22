@@ -51,8 +51,59 @@
     "workflow": {},
     "final_report": {}
   },
+  "motifs": [
+    {
+      "uses": "mn-motifs.evidence_decision@1",
+      "sha256": "a225f4561eaa33222541c8b44a5ee117dafef863cb641f16abb8f2d3cdcb06d4",
+      "bindings": {
+        "frame": {
+          "step": "frame_purchase_request",
+          "agents": [
+            "purchase_framer"
+          ]
+        },
+        "gather": {
+          "step": "build_purchase_evidence",
+          "agents": [
+            "evidence_builder"
+          ]
+        },
+        "assess": {
+          "step": "assess_procurement_case",
+          "agents": [
+            "case_assessor"
+          ]
+        },
+        "compare": {
+          "step": "compare_purchase_options",
+          "agents": [
+            "option_comparer"
+          ]
+        },
+        "audit": {
+          "step": "audit_purchase_recommendation",
+          "agents": [
+            "recommendation_auditor"
+          ]
+        },
+        "review": {
+          "step": "review_procurement_case",
+          "agents": [
+            "case_reviewer"
+          ]
+        },
+        "publish": {
+          "step": "publish_purchase_decision_packet",
+          "agents": [
+            "packet_publisher"
+          ]
+        }
+      }
+    }
+  ],
   "steps": [
     {
+      "needs": [],
       "control": {
         "timeout_seconds": 900
       },
@@ -60,11 +111,8 @@
       "id": "frame_purchase_request",
       "kind": "source",
       "label": "Frame Purchase Request",
-      "needs": [],
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "purchase_framer",
           "fields": {
             "analysis": {
               "$ref": "run_input",
@@ -145,7 +193,14 @@
               ]
             }
           },
-          "output_field": "result"
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
+          }
         }
       }
     },
@@ -157,13 +212,8 @@
       "id": "build_purchase_evidence",
       "kind": "stage",
       "label": "Build Purchase Evidence",
-      "needs": [
-        "frame_purchase_request"
-      ],
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "evidence_builder",
           "fields": {
             "previous": {
               "$ref": "upstream",
@@ -173,7 +223,14 @@
               ]
             }
           },
-          "output_field": "result"
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
+          }
         }
       }
     },
@@ -185,13 +242,8 @@
       "id": "assess_procurement_case",
       "kind": "stage",
       "label": "Assess Procurement Case",
-      "needs": [
-        "build_purchase_evidence"
-      ],
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "case_assessor",
           "fields": {
             "previous": {
               "$ref": "upstream",
@@ -201,7 +253,14 @@
               ]
             }
           },
-          "output_field": "result"
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
+          }
         }
       }
     },
@@ -213,13 +272,8 @@
       "id": "compare_purchase_options",
       "kind": "stage",
       "label": "Compare Supplier Options",
-      "needs": [
-        "build_purchase_evidence"
-      ],
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "option_comparer",
           "fields": {
             "previous": {
               "$ref": "upstream",
@@ -229,7 +283,14 @@
               ]
             }
           },
-          "output_field": "result"
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
+          }
         }
       }
     },
@@ -241,13 +302,8 @@
       "id": "audit_purchase_recommendation",
       "kind": "stage",
       "label": "Audit Procurement Recommendation",
-      "needs": [
-        "compare_purchase_options"
-      ],
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "recommendation_auditor",
           "fields": {
             "previous": {
               "$ref": "upstream",
@@ -257,7 +313,14 @@
               ]
             }
           },
-          "output_field": "result"
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
+          }
         }
       }
     },
@@ -269,14 +332,8 @@
       "id": "review_procurement_case",
       "kind": "stage",
       "label": "Review procurement case",
-      "needs": [
-        "audit_purchase_recommendation",
-        "assess_procurement_case"
-      ],
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "case_reviewer",
           "fields": {
             "previous": {
               "$ref": "upstream",
@@ -293,7 +350,14 @@
               ]
             }
           },
-          "output_field": "result"
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
+          }
         }
       }
     },
@@ -305,14 +369,8 @@
       "id": "publish_purchase_decision_packet",
       "kind": "sink",
       "label": "Publish Purchase Decision Packet",
-      "needs": [
-        "audit_purchase_recommendation",
-        "review_procurement_case"
-      ],
       "run": {
-        "definition": "mn_sdk.integrations.wit_step",
         "with": {
-          "agent_id": "packet_publisher",
           "fields": {
             "previous": {
               "$ref": "upstream",
@@ -329,7 +387,14 @@
               ]
             }
           },
-          "output_field": "result"
+          "outputs": {
+            "result": {
+              "$ref": "flow_output",
+              "path": [
+                "result"
+              ]
+            }
+          }
         }
       }
     }
