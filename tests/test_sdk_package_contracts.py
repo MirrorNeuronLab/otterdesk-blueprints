@@ -30,7 +30,7 @@ from workspace_paths import companion_workspace
 ROOT = Path(__file__).resolve().parents[1]
 BLUEPRINTS = json.loads((ROOT / "index.json").read_text())
 VERIFIER_FAMILY = {"software_verifier_suite", "functional_verifier", "security_verifier", "compatibility_verifier", "reliability_verifier"}
-SDK_DISTRIBUTIONS = {"mirrorneuron-python-sdk", *(spec.distribution for spec in SDK_COMPONENTS.values())}
+SDK_DISTRIBUTIONS = {"mn-sdk", "mirrorneuron-python-sdk", *(spec.distribution for spec in SDK_COMPONENTS.values())}
 
 
 def native_manifest(root, output=None):

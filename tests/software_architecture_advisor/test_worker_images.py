@@ -59,3 +59,13 @@ def test_reviewer_runs_in_its_own_image_and_reaches_only_core_and_models():
     allowed = {(e["host"], e["port"]) for rule in policy["network_policies"].values() for e in rule["endpoints"]}
     assert allowed == {("host.openshell.internal", 55051), ("host.openshell.internal", 4000), ("10.0.0.4", 4000)}
     assert "/app" in policy["filesystem_policy"]["read_only"]
+
+
+def test_reviewer_image_checks_opencode_before_unpacking_it():
+    import re
+
+    root = Path(__file__).resolve().parents[2] / "software_architecture_advisor"
+    dockerfile = (root / "payloads/review_worker/Dockerfile").read_text()
+    pins = dict(re.findall(r"^ARG OPENCODE_SHA256_(\w+)=([0-9a-f]{64})$", dockerfile, re.MULTILINE))
+    assert set(pins) == {"ARM64", "X64"} and len(set(pins.values())) == 2
+    assert dockerfile.index("curl -fsSL") < dockerfile.index("sha256sum -c") < dockerfile.index("tar -xzf")

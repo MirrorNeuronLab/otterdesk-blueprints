@@ -5,10 +5,10 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
-from mn_blueprint_blocks.context import BlockContext
+from mn_sdk.blocks.context import BlockContext
 from mn_sdk.integrations.block_worker import run
 from mn_sdk.step_runtime import StepContext
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 
 
 def block_context(context):

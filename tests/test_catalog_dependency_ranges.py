@@ -39,12 +39,12 @@ def requires_current_family(root, name):
 @lru_cache
 def workspace_distribution_versions():
     projects = [
+        WORKSPACE / "mn-sdk/python",
         WORKSPACE / "mn-python-sdk",
         *sorted((WORKSPACE / "mn-python-sdk/packages").glob("*")),
         *sorted((WORKSPACE / "mn-skills").glob("*")),
         *sorted((WORKSPACE / "mn-agents").glob("*")),
         WORKSPACE / "Membrane/mn-context-engine-python-sdk",
-        WORKSPACE / "Membrane/mn-context-source-code",
     ]
     versions = {}
     scm_versions = {}
@@ -126,14 +126,6 @@ def test_blueprint_dependencies_accept_owning_sources_and_required_contracts(roo
                 # Payload packages are shipped source, including unpublished
                 # adapters; their own version must satisfy the authored range.
                 assert version_satisfies(project["version"], dependency["version"])
-            elif dependency["name"] == "mn-context-source-code":
-                # The optional adapter has its own release series; it is a
-                # reusable capability, not an SDK component/provider.
-                assert group == "skill_dependencies"
-                assert dependency["version"] == ">=0.1.3,<0.2"
-                assert version_satisfies("0.1.3", dependency["version"])
-                assert not version_satisfies("0.1.2", dependency["version"])
-                assert not version_satisfies("0.2.0", dependency["version"])
             else:
                 name, requirement = dependency["name"], dependency["version"]
                 versions = workspace_distribution_versions()
@@ -148,7 +140,11 @@ def test_blueprint_dependencies_accept_owning_sources_and_required_contracts(roo
                     "rejects owning source version",
                     versions[name],
                 )
-                if name == "mn-worker-wasmtime-agent":
+                if name == "mn-sdk":
+                    # The unified SDK starts its own release series.
+                    assert group == "packages"
+                    assert not version_satisfies("0.1.4", requirement), (root, dependency)
+                elif name == "mn-worker-wasmtime-agent":
                     # The Wasmtime agent publishes the v1 worker template independently.
                     assert group == "agent_dependencies"
                     assert not version_satisfies("0.9.9", requirement), (root, dependency)
