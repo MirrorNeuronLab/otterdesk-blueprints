@@ -3,7 +3,6 @@
 from pathlib import Path
 
 from mn_sdk.blueprints import compile_blueprint, read_blueprint
-from mn_sdk.dependencies.wit import compose_wit_agents
 from mn_sdk.submission_preparation import normalize_host_local_uploads
 
 PACKAGE = Path(__file__).resolve().parents[1] / 'software_verifier_suite'
@@ -27,18 +26,15 @@ def test_all_phases_start_at_the_uploaded_root_with_live_supervision():
 
 
 def test_changed_submitted_wasm_is_rejected_before_capture(tmp_path):
+    from test_sdk_package_contracts import native_manifest
     from wit_workflow_fixture import invoke_phase
     import pytest
 
-    package = read_blueprint(PACKAGE)
-    manifest = compile_blueprint(package).manifest
-    payloads = {}
-    targets = compose_wit_agents(manifest, payloads, PACKAGE)
+    bundle = tmp_path / 'bundle'
+    manifest = native_manifest(PACKAGE, bundle)
     capture = next(n['config'] for n in manifest['agents']['nodes'] if n.get('config',{}).get('wasm_config',{}).get('operation')=='coordinator-capture')
-    assert capture['wasm_component'] in targets
-    component = tmp_path / capture['wasm_component']
-    component.parent.mkdir(parents=True)
-    component.write_bytes(payloads[capture['wasm_component']] + b'tampered')
+    component = bundle / 'payloads' / capture['wasm_component']
+    component.write_bytes(component.read_bytes() + b'tampered')
     with pytest.raises(ValueError,match='submission digest'):
-        invoke_phase(capture,{}, {'MN_BUNDLE_ROOT':str(tmp_path),'MN_RUN_DIR':str(tmp_path/'run'),'MN_RUN_ID':'capture-test'})
+        invoke_phase(capture,{}, {'MN_BUNDLE_ROOT':str(bundle/'payloads'),'MN_RUN_DIR':str(tmp_path/'run'),'MN_RUN_ID':'capture-test'})
     assert not (tmp_path/'run'/'capture.json').exists()

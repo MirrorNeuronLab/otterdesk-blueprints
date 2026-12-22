@@ -10,9 +10,23 @@ import subprocess
 from tempfile import TemporaryDirectory
 from threading import Thread
 
-from mn_sdk_common.committed_artifacts import CommittedArtifactConflict, CommittedJsonStore, COMMITTED_BYTES_VERSION, COMMITTED_JSON_VERSION
+from mn_sdk.common.committed_artifacts import CommittedArtifactConflict, CommittedJsonStore, COMMITTED_BYTES_VERSION, COMMITTED_JSON_VERSION
 
 LIMIT = 16 * 1024 * 1024
+
+
+def invoke_operation(operation, payload, environment, *, input_files=None, grants=()):
+    """Call one operation of a staged component with only the named host grants."""
+    config = {"wasm_component": environment["MN_WASM_COMPONENT"], "wasm_config": {"operation": operation},
+              "wasm_capabilities": list(grants)}
+    with TemporaryDirectory(prefix="mn-wit-inputs-") as tmp:
+        if input_files is not None:
+            inputs = Path(tmp) / "inputs"
+            for name, content in input_files.items():
+                (inputs / name).parent.mkdir(parents=True, exist_ok=True)
+                (inputs / name).write_bytes(content)
+            config["wasm_inputs"] = str(inputs)
+        return invoke_phase(config, payload, {**environment, "MN_RUN_DIR": tmp, "MN_RUN_ID": "direct"})
 
 
 def invoke_phase(config, payload, environment, *, service=None, timeout=30, output="result"):
@@ -51,7 +65,7 @@ def invoke_phase(config, payload, environment, *, service=None, timeout=30, outp
                         op = request["service"]+"."+request["operation"]
                         args = request["args"]
                         try:
-                            if op not in config["wasm_capabilities"]:
+                            if op not in config.get("wasm_capabilities", []):
                                 raise ValueError("Capability denied")
                             if op == "artifacts.read":
                                 file = store.path(args[0])
@@ -70,13 +84,17 @@ def invoke_phase(config, payload, environment, *, service=None, timeout=30, outp
                                 value=store.commit_bytes(name,content.encode(),kind=kind,
                                     version=COMMITTED_JSON_VERSION if kind=="json" or op=="artifacts.commit-json" else COMMITTED_BYTES_VERSION,mode=0o644).to_dict()
                             elif op == "artifacts.static-report":
-                                from mn_sdk_web_ui.report import static_run_report_handle
+                                from mn_sdk.web_ui.report import static_run_report_handle
                                 value=static_run_report_handle(store.run_dir,args[0],title=args[2])
                                 if value["metadata"]["sha256"]!=args[1]:raise ValueError("Report digest changed")
                             elif op == "artifacts.publish":
                                 from mn_sdk.storage.published import record_delivered_outputs
                                 record_delivered_outputs(store.run_dir,json.loads(args[0]))
                                 value=[]
+                            elif op == "skill.web-report.render":
+                                # Core sends this grant to the skill installed on the node.
+                                from mn_web_report_skill.wit import render
+                                value=render(**json.loads(args[0]))
                             elif service is not None:
                                 value=service(op,args)
                             else:

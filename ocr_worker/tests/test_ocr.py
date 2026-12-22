@@ -15,7 +15,7 @@ from mn_sdk.blueprints import compile_blueprint, read_blueprint, resolve_config
 from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
 from mn_sdk.integrations.block_worker import run
 from mn_sdk.step_runtime import StepContext
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]

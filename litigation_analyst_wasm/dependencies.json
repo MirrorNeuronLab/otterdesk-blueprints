@@ -5,25 +5,25 @@
       "type": "wit",
       "source": "skill",
       "name": "comparison_evidence_skill",
-      "version": ">=1.0.0, <2.0.0"
+      "version": "1.0.0"
     },
     {
       "type": "wit",
       "source": "skill",
       "name": "docs_to_markdown_skill",
-      "version": ">=1.0.0, <2.0.0"
+      "version": "1.0.0"
     },
     {
       "type": "wit",
       "source": "skill",
       "name": "email_archive_skill",
-      "version": ">=1.0.0, <2.0.0"
+      "version": "1.0.0"
     },
     {
       "type": "wit",
       "source": "skill",
       "name": "verification_checks_skill",
-      "version": ">=1.0.0, <2.0.0"
+      "version": "1.0.0"
     }
   ],
   "agents": [],

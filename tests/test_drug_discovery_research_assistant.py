@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
-from mn_blueprint_blocks.context import BlockContext
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.blocks.context import BlockContext
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 import importlib.util
 import json
 import os
@@ -66,40 +66,9 @@ def test_drug_discovery_manifest_uses_source_format_and_shared_blocks():
     assert any(package["name"] == "mirrorneuron-web-report-skill"
                for package in manifest["skill_dependencies"])
     assert manifest["packages"] == [
-        {
-            "type": "pip",
-            "source": "gar",
-            "name": "mn-python-sdk-models",
-            "version": ">=1.3.47",
-        },
-        {
-            "type": "pip",
-            "source": "gar",
-            "name": "mn-python-sdk-job-response",
-            "version": ">=1.3.61.dev12,<2",
-        },
-        {
-            "type": "pip",
-            "source": "gar",
-            "name": "mn-python-sdk-mcp",
-            "version": ">=1.3.61.dev12,<2",
-        },
-        {
-            "type": "pip",
-            "source": "gar",
-            "name": "mn-python-sdk-rag",
-            "version": ">=1.3.58.dev0,<2",
-        },
-        {
-            "type": "pip",
-            "source": "gar",
-            "name": "mirrorneuron-python-sdk",
-            "version": ">=1.4.1.dev46,<2",
-            "extras": ["context"],
-        },
-        {"type": "pip", "source": "gar", "name": "mn-python-sdk-common", "version": ">=1.3.61.dev38,<2"},
-        {"type": "pip", "source": "gar", "name": "mn-blueprint-blocks", "version": ">=1.3.61.dev38,<2"},
-        {"type": "pip", "source": "gar", "name": "mn-python-sdk-web-ui", "version": ">=1.3.61.dev25,<2"},
+        {"type": "pip", "source": "gar", "name": "mn-sdk", "version": ">=0.1.5", "extras": [
+            "blueprint-blocks", "context", "job-response", "mcp", "models", "rag", "web-ui",
+        ]},
     ]
     assert (
         manifest["config"]["data"]["interfaces"]["input_contract"]
@@ -272,7 +241,7 @@ def test_drug_discovery_uses_logical_default_llm_route():
     assert config["drugclip"]["generic_model"]["runtime"] == "native_checkpoint"
     assert (
         config["drugclip"]["generic_model"]["validator"]
-        == "mn-python-sdk-models"
+        == "mn-sdk"
     )
     assert config["drugclip"]["generic_model"]["shared_model_catalog"] is False
     assert config["drugclip"]["checkpoint_filename"] == "best.ckpt"

@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 from jsonschema import Draft202012Validator
 from mn_sdk.blueprints import blueprint_definition, read_blueprint
-from mn_sdk_common.mcp import COMMON_TOOLS, RESULT_JSON_SCHEMA, SUPERVISION_PROFILE
-from mn_sdk_mcp import JobSupervisor, OperationStore, create_supervision_server
+from mn_sdk.common.mcp import COMMON_TOOLS, RESULT_JSON_SCHEMA, SUPERVISION_PROFILE
+from mn_sdk.mcp import JobSupervisor, OperationStore, create_supervision_server
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -109,7 +109,7 @@ def assert_worker_registry(blueprint, tmp_path, monkeypatch):
     import importlib.util
     import sys
 
-    from mn_sdk_job_response.tool_arguments import matches_worker_schema
+    from mn_sdk.job_response.tool_arguments import matches_worker_schema
 
     payload = ROOT / blueprint / 'payloads'
     monkeypatch.syspath_prepend(str(payload))

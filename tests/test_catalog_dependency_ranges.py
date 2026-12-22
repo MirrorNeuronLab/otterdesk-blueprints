@@ -21,27 +21,10 @@ ROOTS = [ROOT]
 PACKAGES = sorted(path.parent for path in ROOT.glob("*/manifest.json"))
 
 
-def requires_current_family(root, name):
-    if name == "mirrorneuron-python-sdk":
-        return True
-    if name == "mn-python-sdk-rag":
-        # These two consumers use the independently supported lexical index.
-        return root.name not in {"litigation_analyst", "software_architecture_advisor"}
-    if name == "mirrorneuron-docs-to-markdown-skill":
-        return root.name in {
-            "vc_assistant_docker",
-            "procurement_manager",
-            "drug_discovery_research_assistant",
-        }
-    return name == "mn-python-sdk-mcp" and root.name in {"gtm_planner", "gtm_executor"}
-
-
 @lru_cache
 def workspace_distribution_versions():
     projects = [
         WORKSPACE / "mn-sdk/python",
-        WORKSPACE / "mn-python-sdk",
-        *sorted((WORKSPACE / "mn-python-sdk/packages").glob("*")),
         *sorted((WORKSPACE / "mn-skills").glob("*")),
         *sorted((WORKSPACE / "mn-agents").glob("*")),
         WORKSPACE / "Membrane/mn-context-engine-python-sdk",
@@ -83,7 +66,7 @@ def test_blueprint_dependencies_accept_owning_sources_and_required_contracts(roo
     for group in ("skill_dependencies", "agent_dependencies", "packages"):
         for dependency in compiled.get(group, []):
             if dependency.get("type") == "microservice":
-                from mn_sdk_shared.dependencies.wit import microservice_pin
+                from mn_sdk.contracts.dependencies.wit import microservice_pin
                 from mn_sdk.blueprint.models import skill_service_model
                 assert skill_service_model(compiled["runtime"], dependency["name"])["model_spec"]["source"] == "docker"
                 dependency = microservice_pin(dependency)
@@ -151,39 +134,12 @@ def test_blueprint_dependencies_accept_owning_sources_and_required_contracts(roo
                     assert not version_satisfies("2.0.0", requirement), (root, dependency)
                 else:
                     assert not version_satisfies("1.3.46", requirement), (root, dependency)
-                if "mn.mcp" in package.manifest.get("extensions", {}) and (
-                    name
-                    in {
-                        "mirrorneuron-python-sdk",
-                        "mn-python-sdk-mcp",
-                        "mn-python-sdk-job-response",
-                    }
-                ):
-                    # Supervision/Skills have a newer coordinated SDK contract;
-                    # domain skills and agent packages advance independently.
-                    assert not version_satisfies("1.3.61.dev11", requirement), (
-                        root,
-                        dependency,
-                    )
-                    assert not version_satisfies("2.0.0", requirement), (
-                        root,
-                        dependency,
-                    )
-                elif requires_current_family(root, name):
-                    assert not version_satisfies("1.3.57", requirement), (
-                        root,
-                        dependency,
-                    )
-                    assert not version_satisfies("2.0.0", requirement), (
-                        root,
-                        dependency,
-                    )
 
 
 def test_catalog_external_knowledge_profiles_match_the_installed_rag_provider(
     monkeypatch, tmp_path
 ):
-    from mn_sdk_rag import RagConfig
+    from mn_sdk.rag import RagConfig
     from mn_sdk.context_engine import blueprint_requires_context_engine
 
     monkeypatch.setenv("MN_JOB_ID", "catalog-rag-contract")
@@ -201,7 +157,7 @@ def test_catalog_external_knowledge_profiles_match_the_installed_rag_provider(
         assert profile.backend == "duckdb", root
         assert Path(profile.db_path).suffix == ".duckdb", root
         for dependency in package.document("dependencies").get("packages", []):
-            if dependency["name"] == "mn-python-sdk-rag":
+            if dependency["name"] == "mn-sdk":
                 assert "milvus" not in dependency.get("extras", []), root
         if config.get("text_memory", {}).get("enabled") is False:
             if config.get("source_context", {}).get("enabled") is True:

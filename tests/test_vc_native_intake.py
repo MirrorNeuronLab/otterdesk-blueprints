@@ -8,7 +8,7 @@ import pytest
 from mn_sdk.blueprints import blueprint_definition, compile_blueprint, read_blueprint, resolve_config
 from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
 from mn_sdk.integrations.block_worker import run
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 from mn_sdk.step_runtime import StepContext
 
 ROOT = Path(__file__).resolve().parents[1] / "vc_assistant_docker"
@@ -457,7 +457,7 @@ def test_resumed_public_research_redoes_only_the_interrupted_company(intake, mon
 
 @pytest.mark.parametrize("role", ["research_planner", "rendered_page_researcher"])
 def test_research_preparation_failure_can_retry_before_dispatch(intake, monkeypatch, role):
-    from mn_sdk_rag import RagError
+    from mn_sdk.rag import RagError
 
     config, calls = public_config(intake), []
     install_public_tool(monkeypatch, calls)

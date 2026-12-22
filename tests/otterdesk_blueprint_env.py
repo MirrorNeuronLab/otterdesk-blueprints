@@ -110,7 +110,7 @@ def ensure_local_sdk_importable(start: str | Path | None = None) -> None:
         candidates.append(Path(os.environ["MN_PYTHON_SDK_ROOT"]).expanduser())
     workspace = workspace_root(start)
     if workspace is not None:
-        candidates.append(workspace / "mn-python-sdk")
+        candidates.append(workspace / "mn-sdk/python")
     for candidate in candidates:
         if (candidate / "mn_sdk").is_dir() and str(candidate) not in sys.path:
             sys.path.insert(0, str(candidate))

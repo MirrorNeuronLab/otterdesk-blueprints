@@ -67,10 +67,11 @@
       "admit_verification_scope": {
         "with": {
           "wasm_component": "wasm/stage-worker.wasm",
-          "wasm_agent": "wasm/motifs/c9ffdb3730742197548009e6e7d0630ea5091e13fa5fc161115c946005a12970.wasm",
+          "wasm_agent": "wasm/motifs/99684b0441d2bcd3e772cedc1b352bb217e3ec237cf2f3b2199bf30bdae3ce40.wasm",
           "motifs": [
             "mn-motifs.verification_admission@1"
-          ]
+          ],
+          "wasm_capabilities": []
         }
       },
       "capture_subject": {
@@ -149,7 +150,8 @@
             "artifacts.static-report",
             "artifacts.publish",
             "mailbox.send",
-            "mailbox.acknowledge"
+            "mailbox.acknowledge",
+            "skill.web-report.render"
           ],
           "wasm_config": {
             "role": "functional"

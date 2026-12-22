@@ -14,7 +14,7 @@ def test_gtm_executor_run_controls(tmp_path):
 
 def test_peer_exchange_cannot_control_runs(tmp_path):
     import asyncio
-    from mn_sdk_mcp import JobExchangeStore, create_job_mcp_server
+    from mn_sdk.mcp import JobExchangeStore, create_job_mcp_server
     store = JobExchangeStore(tmp_path / "peer.sqlite3", allowed_root=tmp_path, job_id="peer", blueprint_id="marketing", run_id="run")
     server = create_job_mcp_server(store)
     names = {tool.name for tool in asyncio.run(server.list_tools())}

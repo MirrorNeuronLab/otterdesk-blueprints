@@ -68,7 +68,7 @@ def assert_modular_payload(blueprint_id: str) -> None:
 
     for agent_id, spec in registry.items():
         if spec["handler"] == "mn_sdk.integrations.block_worker":
-            from mn_blueprint_blocks import validate_instance
+            from mn_sdk.blocks import validate_instance
             instance = validate_instance(spec["with"]["instance"])
             assert spec["with"]["revision"] == f"{blueprint_id}@{read_blueprint(blueprint).manifest['version']}"
             assert instance.hooks["operation"].startswith("domain.")
@@ -97,8 +97,7 @@ def _payload_pythonpath(blueprint_id: str) -> str:
             if path.is_dir()
         )
     )
-    roots.append(WORKSPACE / "mn-python-sdk")
-    roots.extend(sorted((WORKSPACE / "mn-python-sdk" / "packages").glob("*/src")))
+    roots.append(WORKSPACE / "mn-sdk" / "python")
     roots.extend(sorted((WORKSPACE / "mn-skills").glob("*/src")))
     roots.extend(sorted((WORKSPACE / "mn-agents").glob("*/src")))
     existing = os.environ.get("PYTHONPATH")

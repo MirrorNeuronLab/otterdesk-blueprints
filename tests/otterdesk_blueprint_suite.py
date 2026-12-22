@@ -21,13 +21,6 @@ from workspace_paths import companion_workspace
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE = companion_workspace(ROOT)
-SDK_SRC = WORKSPACE / "mn-python-sdk"
-SUPPORT_SRC = WORKSPACE / "mn-python-sdk"
-AGENTS_ROOT = WORKSPACE / "mn-agents"
-if str(SDK_SRC) not in sys.path:
-    sys.path.insert(0, str(SDK_SRC))
-if str(SUPPORT_SRC) not in sys.path:
-    sys.path.insert(0, str(SUPPORT_SRC))
 
 FOLDER_INPUT_FIELDS = {
     "drug_discovery_research_assistant": {"input_folder", "output_folder"},
@@ -170,106 +163,12 @@ GPU_WORKER_DEVICE_REQUIREMENT = {
 }
 
 
-SKILL_DEPENDENCY_VERSION = "1.3.23"
-SKILL_DEPENDENCY_VERSION_OVERRIDES = {
-    "mn-python-sdk-rag": "0.1.0",
-    "mirrorneuron-web-browser-skill": "1.3.23",
-}
-IMPORT_MARKER_PACKAGES = {
-    "mn_sdk.blueprint_support": "mn-python-sdk-common",
-    "mn_web_browser_skill": "mirrorneuron-web-browser-skill",
-    "mn_sdk_rag": "mn-python-sdk-rag",
-    "mn_sdk_common.streams": "mn-python-sdk-common",
-    "mn_evidence_engine_skill": "mirrorneuron-evidence-engine-skill",
-    "mn_actor_review_skill": "mirrorneuron-actor-review-skill",
-    "mn_client_report_skill": "mirrorneuron-client-report-skill",
-    "mn_docs_to_markdown_skill": "mirrorneuron-docs-to-markdown-skill",
-    "mn_public_research_orchestrator_skill": "mirrorneuron-public-research-orchestrator-skill",
-    "mn_scoring_framework_skill": "mirrorneuron-scoring-framework-skill",
-    "mn_autonomous_research_skill": "mirrorneuron-autonomous-research-skill",
-    "mn_sdk_models": "mn-python-sdk-models",
-    "mn_live_video_analysis_skill": "mirrorneuron-live-video-analysis-skill",
-    "mn_sdk_web_ui": "mn-python-sdk-web-ui",
-    "mn_market_research_skill": "mirrorneuron-market-research-skill",
-    "mn_marketing_email_skill": "mirrorneuron-marketing-email-skill",
-    "mn_email_delivery_skill": "mirrorneuron-email-delivery-skill",
-    "mn_sdk_mcp": "mn-python-sdk-mcp",
-    "mn_sdk_collaboration": "mn-python-sdk-collaboration",
-}
-SKILL_NAME_PACKAGES = {
-    "docs_to_markdown_skill": "mirrorneuron-docs-to-markdown-skill",
-    "rag_skill": "mn-python-sdk-rag",
-    "web_browser_skill": "mirrorneuron-web-browser-skill",
-    "websocket_stream": "mn-python-sdk-common",
-}
-BLUEPRINT_TRANSITIVE_SKILL_PACKAGES: dict[str, set[str]] = {}
-
-
 def _completion_threshold(value) -> bool:
     if isinstance(value, int):
         return value > 0
     if isinstance(value, str):
         return value.isdigit() and int(value) > 0
     return False
-
-
-def _expected_skill_dependency_packages(blueprint_dir: Path) -> set[str]:
-    packages: set[str] = set()
-    packages.update(BLUEPRINT_TRANSITIVE_SKILL_PACKAGES.get(blueprint_dir.name, set()))
-    payloads = blueprint_dir / "payloads"
-    if payloads.is_dir():
-        for path in payloads.rglob("*.py"):
-            text = path.read_text(encoding="utf-8", errors="ignore")
-            for marker, package in IMPORT_MARKER_PACKAGES.items():
-                if marker in text:
-                    packages.add(package)
-
-    manifest_path = blueprint_dir / "manifest.json"
-    if manifest_path.is_file() and "mn-job-mcp-server" in manifest_path.read_text(
-        encoding="utf-8"
-    ):
-        packages.add("mn-python-sdk-mcp")
-
-    config_path = blueprint_dir / "config" / "default.json"
-    if config_path.is_file():
-        config = json.loads(config_path.read_text())
-        for section_name in ("input_skills", "output_skills"):
-            section = config.get(section_name)
-            if not isinstance(section, dict):
-                continue
-            for entry in section.values():
-                if not isinstance(entry, dict):
-                    continue
-                package = entry.get("package")
-                if (
-                    isinstance(package, str)
-                    and package.startswith("mirrorneuron-")
-                    and "-skill" in package
-                ):
-                    packages.add(package)
-                skill = entry.get("skill")
-                if isinstance(skill, str) and skill in SKILL_NAME_PACKAGES:
-                    packages.add(SKILL_NAME_PACKAGES[skill])
-
-    manifest = blueprint_definition(read_blueprint(blueprint_dir / "manifest.json"))
-    response_service = manifest.get("response_service")
-    if isinstance(response_service, dict) and response_service.get("enabled") is True:
-        packages.add("mn-python-sdk-job-response")
-        packages.add("mn-python-sdk-rag")
-        packages.add("mn-python-sdk-mcp")
-    registration = (
-        manifest.get("metadata", {}).get("web_ui", {}).get("registration", {})
-    )
-    package = registration.get("package") if isinstance(registration, dict) else None
-    if isinstance(package, str) and package.startswith(
-        "mn-python-sdk-common"
-    ):
-        packages.add("mn-python-sdk-common")
-    if "mn-python-sdk-collaboration" in packages and not (
-        isinstance(response_service, dict) and response_service.get("enabled") is True
-    ):
-        packages.add("mn-python-sdk-mcp")
-    return packages
 
 
 def test_otterdesk_manifests_pin_gar_skill_dependencies():

@@ -3,7 +3,7 @@
 from html import escape
 from pathlib import PureWindowsPath
 
-from mn_sdk_common.events import compact_text
+from mn_sdk.common.events import compact_text
 
 
 PAGE = "web/index.html"

@@ -57,8 +57,8 @@ import json
 import os
 from pathlib import Path
 from domain.reporting import publish_documents
-from mn_blueprint_blocks.context import BlockContext
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.blocks.context import BlockContext
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 
 os.environ['MN_JOB_OUTPUT_DIR'] = {str(tmp_path)!r}
 root = Path({str(tmp_path)!r})

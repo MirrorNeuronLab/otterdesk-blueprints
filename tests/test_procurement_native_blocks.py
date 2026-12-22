@@ -4,10 +4,10 @@ import json
 from pathlib import Path
 
 import pytest
-from mn_blueprint_blocks.context import BlockContext
-from mn_blueprint_blocks.contracts import fingerprint
+from mn_sdk.blocks.context import BlockContext
+from mn_sdk.blocks.contracts import fingerprint
 from mn_sdk.blueprints import read_blueprint, resolve_config
-from mn_sdk_common.committed_artifacts import CommittedJsonStore, CommittedArtifactIntegrityError
+from mn_sdk.common.committed_artifacts import CommittedJsonStore, CommittedArtifactIntegrityError
 from procurement_review_support import procurement_chat
 
 ROOT = Path(__file__).resolve().parents[1] / 'procurement_manager'
@@ -147,7 +147,7 @@ def test_report_checkpoint_revalidates_cached_narrative(purchase, monkeypatch):
 def test_wasm_case_assessment_keeps_decimal_results_and_verifies_source_bytes(tmp_path, monkeypatch):
     from mn_sdk.blueprints import compile_blueprint, read_blueprint
     from mn_sdk.dependencies.wit import compose_wit_agents
-    from mn_sdk_common.committed_artifacts import CommittedJsonStore
+    from mn_sdk.common.committed_artifacts import CommittedJsonStore
     from wit_workflow_fixture import invoke_phase
 
     monkeypatch.syspath_prepend(str(ROOT / "payloads"))

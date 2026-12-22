@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .common import *
-from mn_sdk_common.publication import ArtifactWrite
+from mn_sdk.common.publication import ArtifactWrite
 from .analysis import summarize_local_evidence, summarize_research_sources, warnings_for_company
 from .intake import build_cache_policy_summary
 from .reporting import build_method_coverage, build_research_coverage, render_markdown

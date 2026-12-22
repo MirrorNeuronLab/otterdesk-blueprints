@@ -110,7 +110,8 @@ pub fn search(config: &Value, input: &Value, counter: bool) -> Result<Value> {
         "retrieved": hits.len(), "via_graph": hits.iter().filter(|h| memory::via_graph(h)).count()}))
 }
 
-const FINDING: &str = r#"{"type":"object","required":["status","finding","citations","qualifications","gaps"],"properties":{"status":{"type":"string","enum":["supported","contradicted","mixed","insufficient"]},"finding":{"type":"string"},"citations":{"type":"array","maxItems":12,"items":{"type":"object","required":["item_id","quote"],"properties":{"item_id":{"type":"string"},"quote":{"type":"string"}}}},"qualifications":{"type":"array","items":{"type":"string"}},"gaps":{"type":"array","items":{"type":"string"}}}}"#;
+/// `insufficient` comes first: it is the only status that is valid without citations.
+const FINDING: &str = r#"{"type":"object","required":["status","finding","citations","qualifications","gaps"],"properties":{"status":{"type":"string","enum":["insufficient","supported","contradicted","mixed"]},"finding":{"type":"string"},"citations":{"type":"array","maxItems":12,"items":{"type":"object","required":["item_id","quote"],"properties":{"item_id":{"type":"string"},"quote":{"type":"string"}}}},"qualifications":{"type":"array","items":{"type":"string"}},"gaps":{"type":"array","items":{"type":"string"}}}}"#;
 
 /// Assess: assemble a bounded packet around this question's observations and
 /// record one finding whose citations are exact spans of cited passages.

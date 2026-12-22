@@ -10,7 +10,7 @@ from mn_sdk.blueprint.hooks import ProcessingProgress, fingerprint, report_activ
 from mn_sdk.blueprint.inputs import capture_declared_inputs
 from mn_sdk.blueprint.models import model_request, skill_service_model
 from mn_sdk.blueprint.outputs import publish_artifact_bundle
-from mn_sdk_common.publication import ArtifactWrite
+from mn_sdk.common.publication import ArtifactWrite
 
 from .documents import DocumentInputError, prepare_document, snapshot_folder
 from .reporting import publish_comparison

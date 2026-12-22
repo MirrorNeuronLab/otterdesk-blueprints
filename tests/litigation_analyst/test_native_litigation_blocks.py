@@ -276,7 +276,7 @@ def test_native_publication_delivers_report_package_to_configured_output(native_
 
 
 def test_domain_file_postconditions_preserve_large_case_artifacts(native_case):
-    from mn_blueprint_blocks.context import BlockContext
+    from mn_sdk.blocks.context import BlockContext
     from domain.state import file_record, verify_files
     case = native_case
     context = BlockContext(case.store, 'large-file', 'test@1', config=case.config)

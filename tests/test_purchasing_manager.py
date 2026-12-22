@@ -150,7 +150,7 @@ def test_case_and_comparison_block_handoffs_are_verified_and_replayable(tmp_path
     from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
     from mn_sdk.integrations.block_worker import run as run_block
     from mn_sdk.step_runtime import StepContext
-    from mn_sdk_common.committed_artifacts import CommittedJsonStore, CommittedArtifactIntegrityError
+    from mn_sdk.common.committed_artifacts import CommittedJsonStore, CommittedArtifactIntegrityError
 
     root = ROOT / "procurement_manager"
     monkeypatch.syspath_prepend(str(root / "payloads"))

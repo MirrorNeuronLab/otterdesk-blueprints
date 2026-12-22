@@ -101,7 +101,6 @@ every indexed package and both GTM packages, and reject per-blueprint runtime-pa
 symlink boundaries, cancellation, nested tampering, publication replay and
 delivery recovery. Existing blueprint tests continue to verify domain outcomes.
 
-The authoring API requires `mirrorneuron-python-sdk>=1.4.1.dev46,<2`.
-Common and blocks are separately versioned in each package's `dependencies.json`.
+The authoring API requires `mn-sdk>=0.1.5` with the `blueprint-blocks` extra.
 Use matching installed components and reprepare the Job to pick up changes.
 Existing definitions retain their compiled component identities.

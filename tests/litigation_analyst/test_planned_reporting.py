@@ -68,8 +68,8 @@ def test_large_deadline_survives_compilation(modules):
     assert index_worker["config"]["timeout_seconds"] == 99999
     preparation_worker = next(node for node in compiled["agents"]["nodes"] if node["node_id"] == "prepare_case_sources__block_prepare_case_sources_specialist")
     assert preparation_worker["config"]["timeout_seconds"] == 3600
-    serialized = json.dumps(compiled)
-    assert "mn-python-sdk-rag" in serialized
+    [sdk] = compiled["packages"]
+    assert sdk["name"] == "mn-sdk" and "rag" in sdk["extras"]
 
 
 def test_unaccepted_findings_are_withheld(modules, tmp_path):

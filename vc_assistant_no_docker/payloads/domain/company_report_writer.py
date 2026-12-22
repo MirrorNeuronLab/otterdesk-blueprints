@@ -4,7 +4,7 @@ from mn_sdk.blueprint.hooks import activity_operation
 from mn_sdk.blueprint.context import utc_now_iso
 from mn_sdk.blueprint.outputs import materialize_file
 from mn_sdk.blueprint.outputs import freeze_file_publication, merge_publications, deliver_files
-from mn_sdk_common.publication import ArtifactWrite
+from mn_sdk.common.publication import ArtifactWrite
 
 from .artifact_sources import index_output_artifacts
 from .intake_state import publish_snapshot, read_snapshot

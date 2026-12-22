@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 from procurement_review_support import procurement_chat  # noqa: F401
 from wit_workflow_fixture import invoke_phase
 from workspace_paths import companion_workspace
@@ -199,7 +199,7 @@ def test_matches_the_python_blueprint(prepared, tmp_path, monkeypatch, procureme
 
 
 def _python_artifact(tmp_path, monkeypatch, example):
-    from mn_blueprint_blocks.context import BlockContext
+    from mn_sdk.blocks.context import BlockContext
     from mn_sdk.blueprints import read_blueprint, resolve_config
 
     class Narrative:

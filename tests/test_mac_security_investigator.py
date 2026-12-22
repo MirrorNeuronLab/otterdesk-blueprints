@@ -7,8 +7,8 @@ import sys
 import pytest
 from mn_sdk.blueprints import read_blueprint, compile_blueprint
 from mn_temporal_graph_skill import EvidenceHistory
-from mn_blueprint_blocks.context import BlockContext
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.blocks.context import BlockContext
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 
 
 def native_block(config, directory, *, run_id="run", job_id="job"):
@@ -19,7 +19,7 @@ def native_block(config, directory, *, run_id="run", job_id="job"):
 def publish(block, analysis):
     """Run the actual stock publication family, rather than a domain publisher."""
     from dataclasses import replace
-    from mn_blueprint_blocks import validate_instance
+    from mn_sdk.blocks import validate_instance
     from mn_sdk.components import ComponentRegistry
     execute_block = ComponentRegistry(["blueprint-blocks"]).service("blueprint-blocks", "execute_block")
     from mn_sdk.integrations.block_adapters import capabilities_for
@@ -78,8 +78,8 @@ def test_catalog_compiles_local_capture_and_scoped_wasm_history():
     assert len(package.document("workflow")["steps"]) == 4
     assert package.extension("mn.storage")["resources"][0]["path"] == "state"
     assert package.extension("mn.context")["text_memory"]["enabled"]
-    sdk = next(p for p in package.document("dependencies")["packages"] if p["name"] == "mirrorneuron-python-sdk")
-    assert sdk["version"] == ">=1.4.1.dev112,<2"
+    sdk = next(p for p in package.document("dependencies")["packages"] if p["name"] == "mn-sdk")
+    assert sdk["version"] == ">=0.1.5"
     assert "mirrorneuron-macos-logs-skill" in {p["name"] for p in package.document("dependencies")["skills"]}
     workers = [n for n in manifest["agents"]["nodes"]
                if n.get("config", {}).get("environment", {}).get("MN_WORKFLOW_STEP_HANDLER")]
@@ -701,7 +701,7 @@ def test_shared_sdk_agent_handlers_run_end_to_end_without_live_services(config, 
 @pytest.mark.parametrize('path', ['analysis.json', 'report.md'])
 def test_native_publication_replay_rejects_tampered_inputs_and_outputs(domain, scans, config, tmp_path, monkeypatch, path):
     from domain import operations
-    from mn_sdk_common.committed_artifacts import CommittedArtifactIntegrityError
+    from mn_sdk.common.committed_artifacts import CommittedArtifactIntegrityError
     config['text_memory']['enabled'] = False
     monkeypatch.setenv('MN_JOB_DATA_DIR', str(tmp_path / 'job'))
     block = native_block(config, tmp_path / 'run')

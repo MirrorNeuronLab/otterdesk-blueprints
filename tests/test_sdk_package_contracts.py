@@ -17,9 +17,7 @@ import pytest
 from mn_sdk.version_constraints import dependency_requirement
 from mn_sdk.blueprints import blueprint_definition, compile_blueprint, read_blueprint, resolve_config
 from mn_sdk.context_engine import blueprint_requires_context_engine
-from mn_sdk.components.dependencies import component_requirements
-from mn_sdk.components.catalog import CATALOG as SDK_COMPONENTS
-from mn_sdk.components.installation import SDKInstallation
+from mn_sdk.components.dependencies import component_requirements, worker_component_requirement_lines
 from mn_sdk.submission_preparation import (
     prepare_manifest_for_submission,
     stage_skill_dependency_payloads_for_manifest,
@@ -30,7 +28,6 @@ from workspace_paths import companion_workspace
 ROOT = Path(__file__).resolve().parents[1]
 BLUEPRINTS = json.loads((ROOT / "index.json").read_text())
 VERIFIER_FAMILY = {"software_verifier_suite", "functional_verifier", "security_verifier", "compatibility_verifier", "reliability_verifier"}
-SDK_DISTRIBUTIONS = {"mn-sdk", "mirrorneuron-python-sdk", *(spec.distribution for spec in SDK_COMPONENTS.values())}
 
 
 def native_manifest(root, output=None):
@@ -54,7 +51,7 @@ def test_catalog_dependencies_use_gar_packages_and_keep_domain_skills(blueprint_
     for group in ("packages", "skills"):
         for record in dependencies[group]:
             if record["type"] == "microservice":
-                from mn_sdk_shared.dependencies.wit import microservice_pin
+                from mn_sdk.contracts.dependencies.wit import microservice_pin
                 assert group == "skills"
                 pin = microservice_pin(record)
                 if pin is None:
@@ -64,7 +61,7 @@ def test_catalog_dependencies_use_gar_packages_and_keep_domain_skills(blueprint_
                 assert hashlib.sha256(component.read_bytes()).hexdigest() == pin["sha256"]
                 continue
             if record["type"] == "wit":
-                from mn_sdk_shared.dependencies.wit import wit_record
+                from mn_sdk.contracts.dependencies.wit import wit_record
                 assert wit_record(record) == record
                 if group == "packages":
                     assert record["source"] == "payload" and record["name"].startswith("mn_sdk_")
@@ -73,7 +70,7 @@ def test_catalog_dependencies_use_gar_packages_and_keep_domain_skills(blueprint_
                 else:
                     assert record["source"] == "skill" and "path" not in record
                 continue
-            assert (record["name"] in SDK_DISTRIBUTIONS) == (group == "packages")
+            assert (record["name"] == "mn-sdk") == (group == "packages")
             if group == "skills" and record["type"] != "pip":
                 assert (record["type"], record["source"]) in {
                     ("npm", "npmjs"),
@@ -124,15 +121,18 @@ def test_catalog_preparation_stages_the_correct_dependency_mode(
     blueprint_id, local, monkeypatch, tmp_path
 ):
     from mn_sdk import submission_preparation
-    from mn_sdk.components import installation
 
     root = ROOT / blueprint_id
-    if blueprint_id in VERIFIER_FAMILY | {"vc_assistant"}:
+    if not any(p["type"] == "pip" for p in json.loads((root / "dependencies.json").read_text())["packages"]):
+        # A Wasm blueprint composes digest-pinned components and installs no Python package.
         bundle = tmp_path / "bundle"
         compiled = native_manifest(root, bundle)
         pins = compiled["skill_dependencies"]
-        assert not compiled.get("packages") and all(p["type"] == "wit" for p in pins)
-        workers = [n["config"] for n in compiled["agents"]["nodes"] if n.get("agent_type") == "executor"]
+        assert not compiled.get("packages") and all(p["type"] in {"wit", "npm", "agent_skill"} for p in pins)
+        pins = [p for p in pins if p["type"] == "wit"]
+        # The SDK adds its own auto-fix advisor, which is not a blueprint worker.
+        workers = [n["config"] for n in compiled["agents"]["nodes"]
+                   if n.get("agent_type") == "executor" and n["node_id"] != "mn_auto_fix_advisor"]
         assert workers and all(w["runner_module"] == "MirrorNeuron.Runner.Wasmtime" for w in workers)
         names = {p["name"] for p in pins}
         for worker in workers:
@@ -154,17 +154,7 @@ def test_catalog_preparation_stages_the_correct_dependency_mode(
             assert set().union(*(set(w.get("wit_skills", [])) for w in workers)) == names
             assert len({w["wasm_component"] for w in workers}) == 2
         return
-    sdk_root = Path(submission_preparation.__file__).resolve().parents[1]
     monkeypatch.setenv("MN_USE_LOCAL_SKILLS", "1" if local else "0")
-    monkeypatch.setattr(
-        installation,
-        "sdk_installation",
-        lambda: (
-            SDKInstallation("local", source_root=sdk_root)
-            if local
-            else SDKInstallation("wheel")
-        ),
-    )
     monkeypatch.setattr(
         submission_preparation,
         "ensure_runtime_modules_for_manifest",
@@ -195,86 +185,41 @@ def test_catalog_preparation_stages_the_correct_dependency_mode(
         for key, value in payloads.items()
         if key.endswith("requirements.txt")
         and not key.endswith("local-requirements.txt")
+        and "/src/" not in key  # A skill's own microservice image installs these.
     )
     local_requirements = "\n".join(
         value.decode()
         for key, value in payloads.items()
         if key.endswith("local-requirements.txt")
     )
-    if blueprint_id in {"vc_assistant_docker", "procurement_manager", "research_assistant", "litigation_analyst"}:
-        retired = {"mirrorneuron-document-reading-skill", "mirrorneuron-llm-ocr-skill", "mirrorneuron-pdf-extract-skill"}
-        assert all(name not in requirements for name in retired)
-        assert not retired & {
-            record["name"] for record in before["skill_dependencies"]
-        }
-        if local:
-            assert "/tmp/mn-skill-runtime/local/docs_to_markdown_skill" in local_requirements
-        else:
-            assert "mirrorneuron-docs-to-markdown-skill>=1.3.58.dev0,<2" in requirements
-    python_workers = [n for n in prepared.get('agents', {}).get('nodes', [])
-                      if n.get('config', {}).get('runner_module') in {'MirrorNeuron.Runner.DockerWorker', 'MirrorNeuron.Runner.Native'}]
+    [sdk] = [row for row in before["packages"] if row["type"] == "pip"]
+    extras = "[" + ",".join(sorted(sdk["extras"])) + "]"
+    assert worker_component_requirement_lines(prepared) == [dependency_requirement("mn-sdk" + extras, sdk["version"])]
+    assert ("context" in sdk["extras"]) or not needs_context
+    skills = {row["name"]: row["version"] for row in before["skill_dependencies"] if row["type"] == "pip"}
+    retired = {"mirrorneuron-document-reading-skill", "mirrorneuron-llm-ocr-skill", "mirrorneuron-pdf-extract-skill"}
+    assert not retired & skills.keys()
     if not requirements:
-        # Compose, host and OpenShell workers prepare dependencies outside the
-        # ordinary Python Docker worker build context.
-        assert python_workers and all(n['config']['runner_module'] == 'MirrorNeuron.Runner.Native' for n in python_workers)
-        if local:
-            sources = prepared['metadata']['mn_local_skill_dependencies']['sources']
-            assert any(r['package'] == 'mirrorneuron-python-sdk' for r in sources)
-            assert all(any(r['package'] == component.distribution for r in sources)
-                       for component in component_requirements(prepared))
-            if needs_context:
-                assert any(r['package'] == 'mirrorneuron-membrane-python-sdk'
-                           and r['extras'] == '[grpc]' for r in sources)
-        else:
-            assert not prepared.get('metadata', {}).get('mn_local_skill_dependencies')
-        return
-    for component in component_requirements(prepared):
-        if local:
-            assert component.requirement not in requirements
-            assert "/tmp/mn-skill-runtime/local/" + component.name in local_requirements
-        else:
-            assert component.requirement in requirements
-    if not local:
+        # Native workers use the environment that is prepared on their node.
+        workers = [n["config"] for n in prepared["agents"]["nodes"]
+                   if n.get("config", {}).get("runner_module") in {"MirrorNeuron.Runner.DockerWorker", "MirrorNeuron.Runner.Native"}]
+        assert workers and all(w["runner_module"] == "MirrorNeuron.Runner.Native" for w in workers)
         assert not local_requirements
-    declared_sdk = next(row for row in before["packages"] if row["name"] == "mirrorneuron-python-sdk")
-    extras = sorted(declared_sdk.get("extras", []))
-    suffix = "[" + ",".join(extras) + "]" if extras else ""
-    if not local:
-        assert dependency_requirement(declared_sdk["name"] + suffix, declared_sdk["version"]) in requirements
-    if needs_context:
-        assert "context" in extras
-        if local:
-            assert '/mn-context-engine-python-sdk[grpc]' in local_requirements
-            assert '/mn-python-sdk' + suffix in local_requirements
-            assert any(key.endswith('/mn_context_engine_sdk/text_memory.py') for key in payloads)
-            assert any(key.endswith('/mn_context_engine_sdk/proto/context_pb2.py')
-                       and b'mirrorneuron.context.v2' in value for key, value in payloads.items())
-    if blueprint_id == "software_architecture_advisor":
-        if local:
-            assert "graph_analysis_skill" in local_requirements
-            assert "mirrorneuron-graph-analysis-skill==" not in requirements
-        else:
-            from packaging.requirements import Requirement
-            declared_graph = Requirement(dependency_requirement('mirrorneuron-graph-analysis-skill',
-                next(row['version'] for row in before['skill_dependencies']
-                     if row['name'] == 'mirrorneuron-graph-analysis-skill')))
-            graph = next(Requirement(line) for line in requirements.splitlines()
-                         if line.startswith('mirrorneuron-graph-analysis-skill'))
-            assert graph.name == declared_graph.name
-            if graph.url:
-                from urllib.parse import unquote, urlsplit
-                from packaging.utils import parse_wheel_filename
-                distribution, version, _, _ = parse_wheel_filename(
-                    Path(unquote(urlsplit(graph.url).path)).name)
-                assert distribution == graph.name
-                assert declared_graph.specifier.contains(version)
-            else:
-                assert graph.specifier == declared_graph.specifier
-            assert not any(
-                "local-requirements.txt" in value.decode()
-                for key, value in payloads.items()
-                if key.endswith("Dockerfile")
-            )
+        return
+    if local:
+        staged = "/tmp/mn-skill-runtime/local/"
+        # A component can need another one, as RAG needs models.
+        [line] = [line for line in local_requirements.splitlines() if line.startswith(staged + "python[")]
+        assert set(sdk["extras"]) <= set(line.removeprefix(staged + "python[").removesuffix("]").split(","))
+        assert any(key.endswith("/local/python/mn_sdk/__init__.py") for key in payloads)
+        for name in skills:
+            assert staged + name.removeprefix("mirrorneuron-").replace("-", "_") in local_requirements.splitlines()
+            assert name not in requirements
+    else:
+        assert not local_requirements
+        assert dependency_requirement("mn-sdk" + extras, sdk["version"]) in requirements.splitlines()
+        for name, version in skills.items():
+            assert dependency_requirement(name, version) in requirements.splitlines()
 
 
 @pytest.mark.parametrize("blueprint_id", BLUEPRINTS + ["gtm_planner", "gtm_executor"])

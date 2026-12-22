@@ -230,22 +230,17 @@ configuration are resolved by the SDK before launch.
 
 ## SDK capability dependencies
 
-Release 1.1.0 migrates infrastructure from retired skill distributions to the
-current SDK component contract. `dependencies.json` declares pinned
-`mn-python-sdk-common`, `mn-python-sdk-rag`,
-`mn-python-sdk-job-response`, and `mn-python-sdk-mcp` under `packages`.
-Task capabilities remain under `skills`; reusable workers remain under `agents`.
-The skill and agent pins follow the migration releases used by the OtterDesk
-catalog (1.3.23 and 1.3.10 respectively).
+`dependencies.json` declares `mn-sdk` under `packages`, and its `extras` select the
+SDK capabilities. Task capabilities remain under `skills`.
 
-Prompt/event helpers use `mn_sdk_common`; actor configuration and usage use the
+Prompt/event helpers use `mn_sdk.common`; actor configuration and usage use the
 actor-review agent; foundational LLM access uses `mn_sdk.llm`. RAG owns indexing,
 retrieval, and the shared Job database, with the SDK runtime model adapter
 injected for embedding preparation and retrieval. The RAG base dependency owns
 DuckDB installation; the blueprint does not maintain a second dependency list.
 
-Local development (`MN_USE_LOCAL_SKILLS=1`) resolves declared SDK packages from
-`mn-python-sdk/packages` and skills/agents from their companion source projects,
+Local development (`MN_USE_LOCAL_SKILLS=1`) takes the SDK from the
+`mn-sdk` checkout and skills from their source projects,
 ignoring release pins. Binary installation uses the pinned GAR releases.
 
 The Markdown runtime profile (`text_memory.enabled=true`) commits complete
@@ -258,7 +253,7 @@ disabled. Source retrieval and final verified token admission remain distinct.
 
 ## Context engine contract
 
-This release declares `mirrorneuron-python-sdk[context]` in `dependencies.json`. Worker preparation installs the Membrane v2 client (>=2.0,<3); local source mode stages its matching source project. `mn.context` declares the Markdown profile, and `text_memory.enabled=false` explicitly disables recall. The context service stores Markdown revisions with one disposable DuckDB per job and uses CPU only. Set `MN_CONTEXT_ADDR` and `MN_CONTEXT_AUTH_TOKEN` through trusted runtime settings. Optional `MN_CONTEXT_OBSERVABILITY=true` logs authorized source and context content. No model compressor, Redis memory, or automatic migration is required.
+This release declares `mn-sdk[context]` in `dependencies.json`. Worker preparation installs the Membrane v2 client (>=2.0,<3); local source mode stages its matching source project. `mn.context` declares the Markdown profile, and `text_memory.enabled=false` explicitly disables recall. The context service stores Markdown revisions with one disposable DuckDB per job and uses CPU only. Set `MN_CONTEXT_ADDR` and `MN_CONTEXT_AUTH_TOKEN` through trusted runtime settings. Optional `MN_CONTEXT_OBSERVABILITY=true` logs authorized source and context content. No model compressor, Redis memory, or automatic migration is required.
 
 
 ## Runtime memory and external knowledge composition

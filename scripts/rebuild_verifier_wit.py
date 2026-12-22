@@ -78,14 +78,10 @@ def build(skills, sdk, target, update_pin):
                 raise ValueError(f"Missing SDK workflow blocks in {name}")
             folder = Path(temp, name)
             folder.mkdir()
-            commands = ["verifier-phases.wasm"]
-            if name == "software_verifier_suite":
-                commands.append("verifier.wasm")
-            for command in commands:
-                worker = output / command
-                subprocess.run(["wac", "plug", str(worker), *plugins, "-o", str(folder / "checked.wasm")],
-                               check=True)
-                staged.append((package / "payloads/wasm" / command, worker.read_bytes()))
+            command = "verifier-phases.wasm"
+            worker = output / command
+            subprocess.run(["wac", "plug", str(worker), *plugins, "-o", str(folder / "checked.wasm")], check=True)
+            staged.append((package / "payloads/wasm" / command, worker.read_bytes()))
             pin = next(entry for entry in pins if entry["name"] == SDK_BLOCK)
             staged.append((package / "payloads" / pin["path"], block.read_bytes()))
             if update_pin:

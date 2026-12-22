@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .common import *
-from mn_sdk_rag import knowledge_manifest
+from mn_sdk.rag import knowledge_manifest
 from .intake import slugify
 from .runtime_tools import (
     append_event,
@@ -190,7 +190,7 @@ def prepare_knowledge_rag(
             {
                 "phase": "knowledge_rag",
                 "operation": "prepare",
-                "tool": "mn_sdk_rag",
+                "tool": "mn_sdk.rag",
                 "status": "mocked",
                 "mocked": True,
             },

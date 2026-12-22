@@ -19,7 +19,7 @@ import threading
 
 import pytest
 
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 from wit_workflow_fixture import invoke_phase
 from workspace_paths import companion_workspace
 

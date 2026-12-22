@@ -14,7 +14,7 @@ from mn_sdk.blueprints import compile_blueprint, read_blueprint, resolve_config
 from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
 from mn_sdk.integrations.block_worker import run
 from mn_sdk.step_runtime import StepContext
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -233,7 +233,7 @@ def test_optional_replay_failure_does_not_reject_saved_transcripts(worker, monke
     if failure == "render":
         monkeypatch.setattr(reporting, "render", lambda *a: (_ for _ in ()).throw(ValueError("render failed")))
     elif failure == "handle":
-        monkeypatch.setattr("mn_sdk_web_ui.static_run_report_handle", lambda *a, **k: (_ for _ in ()).throw(ValueError("handle failed")))
+        monkeypatch.setattr("mn_sdk.web_ui.static_run_report_handle", lambda *a, **k: (_ for _ in ()).throw(ValueError("handle failed")))
     else:
         publish = reporting.publish_artifact_bundle
 

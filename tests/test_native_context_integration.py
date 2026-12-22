@@ -49,10 +49,6 @@ def payload(blueprint):
     sys.path.insert(0, str(BLUEPRINTS / blueprint / "payloads"))
     for repository in ("mn-skills", "mn-agents"):
         sys.path.extend(str(p) for p in (WORKSPACE / repository).glob("*/src"))
-    sys.path.extend(
-        str(p) for p in (WORKSPACE / "mn-python-sdk/packages").glob("*/src")
-    )
-    sys.path.append(str(WORKSPACE / "Membrane/mn-context-source-code/src"))
     try:
         yield
     finally:
@@ -90,8 +86,8 @@ def test_vc_actual_prompt_preserves_query_results_and_selected_external_passages
 
     _, _, captures = load()
     run_dir = root / "vc-run"
-    from mn_blueprint_blocks.context import BlockContext
-    from mn_sdk_common.committed_artifacts import CommittedJsonStore
+    from mn_sdk.blocks.context import BlockContext
+    from mn_sdk.common.committed_artifacts import CommittedJsonStore
     from native_context_fixtures import vc_runtime_state
 
     # Historical replay stays frozen in the benchmark package. This current

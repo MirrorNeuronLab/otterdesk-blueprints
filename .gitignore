@@ -49,6 +49,9 @@ node_modules/
 .turbo/
 coverage/
 
+# Rust build output
+target/
+
 # Elixir build output
 _build/
 deps/

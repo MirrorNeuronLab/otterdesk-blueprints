@@ -172,7 +172,7 @@ def test_research_rejects_unsupported_claims():
 def test_peer_identity_and_goal_isolation(monkeypatch):
     collab=load('planner','collaboration')
     from mn_sdk.integrations import job_peers
-    from mn_sdk_mcp import peer_updates
+    from mn_sdk.mcp import peer_updates
     class Runtime:
         channel=type('Channel',(),{'close':lambda _:None})()
         def __init__(self,**_):pass
@@ -195,8 +195,8 @@ def test_service_cycle_observes_stop_without_extra_work():
 
 
 def test_real_mcp_handoff_contains_no_contacts(tmp_path,monkeypatch):
-    from mn_sdk_mcp import JobExchangeStore,mcp_stdio_server_config,get_mcp_job_updates
-    from mn_sdk_collaboration.work_packets import build_goal_work_packet
+    from mn_sdk.mcp import JobExchangeStore,mcp_stdio_server_config,get_mcp_job_updates
+    from mn_sdk.collaboration.work_packets import build_goal_work_packet
     root=tmp_path/'exchange';root.mkdir()
     packet=build_goal_work_packet(goal_id='bibblio-marketing',business_goal='Market Bibblio',worker_id='planner-job',
         worker_role='gtm_planner',stage='approved_brief',objective='Draft partner outreach',trigger='human_review',sources=[],
@@ -206,7 +206,7 @@ def test_real_mcp_handoff_contains_no_contacts(tmp_path,monkeypatch):
     store=JobExchangeStore(root/'exchange.sqlite3',allowed_root=root,job_id='planner-job',blueprint_id='gtm_planner',goal_id='bibblio-marketing')
     store.publish_result('brief-1',packet,stage='approved_brief',summary='Draft for review',publication_state='final',idempotency_key='one')
     script=root/'server.py'
-    script.write_text('from pathlib import Path\nfrom mn_sdk_mcp import JobExchangeStore,run_job_mcp_server\nr=Path(__file__).parent\ns=JobExchangeStore(r/"exchange.sqlite3",allowed_root=r,job_id="planner-job",blueprint_id="gtm_planner",goal_id="bibblio-marketing")\nrun_job_mcp_server(s,transport="stdio")\n')
+    script.write_text('from pathlib import Path\nfrom mn_sdk.mcp import JobExchangeStore,run_job_mcp_server\nr=Path(__file__).parent\ns=JobExchangeStore(r/"exchange.sqlite3",allowed_root=r,job_id="planner-job",blueprint_id="gtm_planner",goal_id="bibblio-marketing")\nrun_job_mcp_server(s,transport="stdio")\n')
     monkeypatch.setenv('PYTHONPATH',os.pathsep.join(sys.path))
     config=mcp_stdio_server_config([sys.executable,str(script)],timeout_seconds=10)
     result=get_mcp_job_updates(config,kinds=['result'],include_staged=False)
@@ -256,8 +256,8 @@ def test_catalog_declares_structured_groups_and_required_sdk_versions(role):
     fields = {field['path']: field for field in spec['metadata']['init_config_review']['fields']}
     assert fields[contract['peersKey']]['value_type'] == 'array'
     dependencies = json.loads((ROOT / f'gtm_{role}' / 'dependencies.json').read_text())
-    versions = {item['name']: item['version'] for item in dependencies['packages']}
-    assert versions['mn-python-sdk-collaboration'] == '>=1.3.58.dev0,<2'
+    [sdk] = dependencies['packages']
+    assert sdk['name'] == 'mn-sdk' and 'collaboration' in sdk['extras']
 
 
 @pytest.mark.parametrize('role', ['planner', 'executor'])

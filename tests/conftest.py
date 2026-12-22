@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -14,8 +13,7 @@ WORKSPACE = companion_workspace(Path(__file__).resolve().parents[1])
 SIBLING_SOURCES = (
     Path(__file__).resolve().parents[1],
     WORKSPACE / "mn-blueprints",
-    WORKSPACE / "mn-python-sdk",
-
+    WORKSPACE / "mn-sdk" / "python",
     WORKSPACE / "mn-skills" / "live_video_analysis_skill" / "src",
 
 )
@@ -23,16 +21,8 @@ SIBLING_SOURCES = (
 SIBLING_SOURCES = (*SIBLING_SOURCES,
     *sorted((WORKSPACE / "mn-skills").glob("*/src")),
     *sorted((WORKSPACE / "mn-agents").glob("*/src")),
-    *sorted((WORKSPACE / "mn-python-sdk" / "packages").glob("*/src")),
     WORKSPACE.parent / "mn-graph-engine" / "python" / "src",
 )
-
-# The unified SDK supplies the split packages under the same import names.
-# Keep its modules together when the active interpreter or PYTHONPATH selects it.
-sdk_spec = find_spec("mn_sdk")
-if sdk_spec and sdk_spec.origin and (Path(sdk_spec.origin).parent / "blueprint/motifs.py").is_file():
-    legacy_sdk = WORKSPACE / "mn-python-sdk"
-    SIBLING_SOURCES = tuple(p for p in SIBLING_SOURCES if not p.is_relative_to(legacy_sdk))
 
 for source in SIBLING_SOURCES:
     if source.is_dir() and str(source) not in sys.path:
@@ -70,19 +60,34 @@ def workflow_budget_owner(monkeypatch, tmp_path):
     return owner
 
 
+def bind_motifs(monkeypatch, tmp_path, blueprint_id):
+    """Bind a blueprint's pinned handler motifs the way worker preparation does."""
+    catalog = Path(__file__).resolve().parents[1]
+    motifs = Path(os.environ.get("MN_MOTIFS_ROOT") or WORKSPACE / "mn-motifs")
+    published = {entry["uses"]: entry for entry in json.loads((motifs / "index.json").read_text())["motifs"]}
+    bundle = tmp_path.resolve() / "motif-bundle"
+    components = {}
+    for pin in json.loads((catalog / blueprint_id / "dependencies.json").read_text())["motifs"]:
+        entry = published[pin["uses"]]
+        assert entry["sha256"] == pin["sha256"], f"{blueprint_id} pins an older {pin['uses']}"
+        if entry["kind"] != "handler":
+            continue
+        components[pin["uses"]] = f"wasm/motifs/{pin['sha256']}.wasm"
+        target = bundle / components[pin["uses"]]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((motifs / entry["path"]).read_bytes())
+    monkeypatch.setenv("MN_BUNDLE_ROOT", str(bundle))
+    monkeypatch.setenv("MN_MOTIF_COMPONENTS", json.dumps(components))
+
+
 @pytest.fixture
 def vc_entity_queue(monkeypatch, tmp_path):
-    """Bind the pinned queue motif the way DockerWorker preparation does."""
-    pin = json.loads((Path(__file__).resolve().parents[1] / "vc_assistant_docker/dependencies.json").read_text())["motifs"][0]
-    component = f"wasm/motifs/{pin['sha256']}.wasm"
-    root = Path(__file__).resolve().parents[2]
-    motifs = Path(os.environ.get("MN_MOTIFS_ROOT") or next(
-        path for path in (WORKSPACE / "mn-motifs", root / "mirror-neuron-set/mn-motifs") if path.is_dir()))
-    target = tmp_path.resolve() / "motif-bundle" / component
-    target.parent.mkdir(parents=True)
-    target.write_bytes((motifs / "components/entity_queue.wasm").read_bytes())
-    monkeypatch.setenv("MN_BUNDLE_ROOT", str(tmp_path.resolve() / "motif-bundle"))
-    monkeypatch.setenv("MN_MOTIF_COMPONENTS", json.dumps({pin["uses"]: component}))
+    bind_motifs(monkeypatch, tmp_path, "vc_assistant_docker")
+
+
+@pytest.fixture
+def cctv_motifs(monkeypatch, tmp_path):
+    bind_motifs(monkeypatch, tmp_path, "cctv_operator")
 
 
 @pytest.fixture

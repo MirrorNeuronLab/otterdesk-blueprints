@@ -188,7 +188,6 @@ ordered taxonomy; each manifest references its category in `extensions/product.j
 | [`transcription_worker`](transcription_worker/README.md) | Other | Transcribes an audio folder to Markdown using lazy Nemotron 3.5 NVFP4 on Blackwell. Includes the full Bdb001 WAV sample; defaults to 96 GiB GPU memory. |
 | [`web_lab_operator`](web_lab_operator/README.md) | Research | Monitors a live OpenUSD workcell in Isaac Sim and lets the operator position the simulated arm and inspection equipment from two camera views. |
 | [`lidar_scene_builder`](lidar_scene_builder/README.md) | Physical AI | Converts a registered SLIM LiDAR point cloud to OpenUSD with NVIDIA NuRec and publishes an interactive preview. Requires one NVIDIA GPU with at least 48 GiB of memory. |
-| [`research_assistant`](research_assistant/README.md) | Research | A research assistant that combines deterministic evidence and verification stages with an isolated OpenShell worker for autonomous goal refinement, tool-driven exploration, hypothesis generation, and bounded generated-code experiments. |
 | [`software_architecture_advisor`](software_architecture_advisor/README.md) | Engineering | A read-only architecture advisor with hundreds of sandboxed OpenCode review tasks, dynamic follow-ups, 150 report aspects, cumulative snapshot data, an offline dashboard, evidence and proposed work packages. |
 | [`software_verifier_suite`](software_verifier_suite/README.md) | Engineering | Coordinates four specialist reports, waits for rule approval and publishes one tabbed verification verdict. |
 | [`functional_verifier`](functional_verifier/README.md) | Engineering | Traces analysis documents to generated tests and implementation, checks assertions and compares behavior across revisions. |
@@ -284,14 +283,14 @@ Docker workers and Native Python workers can mix Python skills, npm libraries an
 ```
 
 Preparation locks npm versions and integrity hashes and stages the Agent Skill from an exact Git commit. Workers can locate installed npm packages through `MN_NPM_MODULES`. Docker images use `/node_modules`. Native workers use the selected host’s cache and require npm on that host. A new Agent Skill stays disabled until `mn job skills enable vercel-connect --job-id <job-id>` or a successful explicit Slack connection. Use `mn job integrations add slack --job-id <job-id>` to make Slack visible without enabling delivery. Use `mn job connect slack --name acme-slack --job-id <job-id>` to authorize and select a public channel. CCTV declares the Agent Skill and runs Slack calls through OtterDesk’s managed service.
-Every package and skill declaration uses `type: "pip"`, `source: "gar"`, its full
-Python distribution name, and a pinned release version. For example:
+The SDK is one package, `mn-sdk`; its `extras` select the capabilities that a
+blueprint uses. Skills keep their own distribution names and version ranges:
 
 ```json
-{"type": "pip", "source": "gar", "name": "mn-python-sdk-rag", "version": "0.1.0"}
+{"type": "pip", "source": "gar", "name": "mn-sdk", "version": ">=0.1.5", "extras": ["mcp", "rag"]}
 ```
 
-Local installation resolves SDK packages from `mn-python-sdk/packages` and skills
+Local installation takes the SDK from the `mn-sdk` checkout and skills
 from `mn-skills` or this blueprint's `payloads/skills` projects by distribution
 name, ignoring the declared release version. Local setup enables
 `MN_USE_LOCAL_SKILLS=1`. Binary mode retains GAR pins and does not select bundled
@@ -316,9 +315,8 @@ existing Job's documents; existing Jobs need an explicit knowledge import or upd
 
 ## Dependency ranges
 
-Every catalog package declares `mirrorneuron-python-sdk>=1.4.1.dev46,<2` for
-the v1 payload API. Companion components, skills and third-party libraries keep
-their own version ranges in `dependencies.json`. The compiler records the
+Every catalog package with Python workers declares `mn-sdk>=0.1.5`. Skills and
+third-party libraries keep their own version ranges in `dependencies.json`. The compiler records the
 resolved component versions for the submitted Job.
 
 ## Bibblio marketing services
@@ -539,9 +537,8 @@ Some work cannot run in a sandbox. The web browser skill and CCTV's cameras and
 models run as microservices, and macOS log collection runs through a host skill.
 Workers call these by name.
 
-`tests/test_catalog_block_migration.py` checks all catalog packages, block locks,
-custom collaboration graphs and native placement against the pre-migration
-contract. Focused suites exercise worker replay, verified publication barriers,
+`tests/test_catalog_blocks.py` checks the block locks and hooks of every package
+that uses stock blocks. Focused suites exercise worker replay, verified publication barriers,
 human approvals, child-round tasks, partial service startup and cleanup. Offline
 sample fixtures execute compiled worker bindings; they do not replace Core's
 scheduler or establish live model, CUDA, camera or robot qualification.

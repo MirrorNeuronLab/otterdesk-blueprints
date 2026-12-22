@@ -19,7 +19,7 @@ LEGACY_BOUNDARIES = {'runtime_context_for_step', 'execute_runtime_handler',
 
 def _hook_failures(root, reference):
     module, symbol = reference.split(':')
-    if module.startswith(('mn_sdk.', 'mn_blueprint_blocks.')):
+    if module.startswith(('mn_sdk.', 'mn_sdk.blocks.')):
         return []  # A directly referenced stock hook owns its public contract.
     if not module.startswith('domain.'):
         return [f'{reference}: hook must be a native domain function or stock block hook']

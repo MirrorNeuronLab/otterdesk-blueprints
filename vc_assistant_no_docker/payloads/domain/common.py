@@ -29,8 +29,8 @@ from typing import Any
 
 from urllib.parse import urlparse
 
-from mn_sdk_common.prompts import PromptLibrary
-from mn_sdk_common.events import append_event_jsonl
+from mn_sdk.common.prompts import PromptLibrary
+from mn_sdk.common.events import append_event_jsonl
 from mn_sdk.blueprint.context import (
     env_flag_enabled,
     fake_llm_mode_enabled,
@@ -141,7 +141,7 @@ from mn_docs_to_markdown_skill import (
     safe_read_text,
 )
 
-from mn_sdk_rag import (
+from mn_sdk.rag import (
     RagConfig,
     KnowledgeRagSession,
     knowledge_rag_config as sdk_knowledge_rag_config,

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1] / "cctv_operator"
 
 
 @pytest.mark.parametrize("failure", [None, "health", "model", "proxy", "registration"])
-def test_native_block_claims_ui_saves_real_protocol_output_and_cleans_listeners(tmp_path, monkeypatch, failure):
+def test_native_block_claims_ui_saves_real_protocol_output_and_cleans_listeners(cctv_motifs, tmp_path, monkeypatch, failure):
     bundle = tmp_path / "blueprint"
     shutil.copytree(ROOT, bundle, ignore=shutil.ignore_patterns("__pycache__"))
     path = bundle / "extensions/blocks.json"

@@ -207,7 +207,7 @@ def test_generated_blueprint_compiles_and_executes_the_stock_noop_worker(
     from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
     from mn_sdk.components import ComponentRegistry
     from mn_sdk.step_runtime import StepContext, invoke_handler
-    from mn_sdk_common.committed_artifacts import CommittedJsonStore
+    from mn_sdk.common.committed_artifacts import CommittedJsonStore
 
     result = create(catalog, "-n", "empty-worker")
     assert result.returncode == 0, result.stderr

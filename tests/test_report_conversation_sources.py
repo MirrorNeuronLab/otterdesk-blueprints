@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 import pytest
-from mn_blueprint_blocks.context import BlockContext
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.blocks.context import BlockContext
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 
 
 @pytest.mark.parametrize("blueprint,report_name", [

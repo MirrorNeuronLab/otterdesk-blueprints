@@ -95,7 +95,7 @@ def test_default_output_uses_sdk_host_copy_contract(tmp_path, monkeypatch):
 
 def test_delivered_dashboard_keeps_its_handle_beside_the_job_web_folder(tmp_path):
     from mn_sdk.blueprint_support.shared_outputs import materialize_shared_storage_outputs
-    from mn_sdk_web_ui import static_run_report_handle
+    from mn_sdk.web_ui import static_run_report_handle
 
     config = json.loads((BLUEPRINT / 'config/default.json').read_text())
     host = tmp_path / 'shared'

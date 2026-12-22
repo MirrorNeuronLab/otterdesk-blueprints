@@ -10,7 +10,7 @@ from mn_sdk.blueprint.context import source_manifest
 from mn_sdk.blueprint.hooks import ProcessingProgress, fingerprint
 from mn_sdk.blueprint.models import model_request, skill_service_model
 from mn_sdk.blueprint.outputs import publish_artifact_bundle
-from mn_sdk_common.publication import ArtifactWrite
+from mn_sdk.common.publication import ArtifactWrite
 
 from .alignment import playback_alignment, request_timestamps
 from .audio_preparation import read_prepared_audio

@@ -14,7 +14,7 @@ from websockets.exceptions import ConnectionClosedError
 from websockets.sync.client import connect
 
 from mn_sdk.blueprints import compile_blueprint, export_blueprint, read_blueprint
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 
 
 ROOT = Path(__file__).resolve().parents[1] / "web_lab_operator"

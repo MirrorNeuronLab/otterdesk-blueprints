@@ -12,9 +12,9 @@ uv pip install --python ../mirror-neuron-set/mn-system-tests/.venv/bin/python -r
 ../mirror-neuron-set/mn-system-tests/.venv/bin/python -m pytest tests -q
 ```
 
-`fixtures/catalog_transport_v2.json` preserves the reviewed authored baselines
-imported from the runtime suite. Unreviewed product changes still fail their
-owning catalog gate; moving the tests does not approve or refresh those changes.
+`test_catalog_transport.py` checks that a package compiles the same after it is
+moved or zipped. `test_catalog_blocks.py` checks that every stock block is valid,
+locked and wired to a real function.
 The existing product-specific tests remain alongside these catalog checks.
 
 Native Rust integrations are opt-in and create isolated storage and ports:
@@ -22,17 +22,6 @@ Native Rust integrations are opt-in and create isolated storage and ports:
 ```sh
 RUN_OTTERDESK_NATIVE_CONTEXT_TESTS=1 ../mirror-neuron-set/mn-system-tests/.venv/bin/python -m pytest tests/test_native_context_integration.py tests/test_litigation_original_context_integration.py -q
 ```
-
-The remote task benchmark requires an already configured SSH workspace and both
-explicit capability gates. It does not install or reset a runtime:
-
-```sh
-RUN_OTTERDESK_TASK_BENCHMARK=1 MN_ENABLE_TWO_BOX=1 MN_ENABLE_GPU_TESTS=1 ../mirror-neuron-set/mn-system-tests/.venv/bin/python -m pytest tests/test_blueprint_task_benchmark.py -q
-```
-
-Set `MN_CLUSTER_REMOTE_SSH`, `MN_CLUSTER_REMOTE_MN_SET_FOLDER` and, optionally,
-`OTTERDESK_TEST_RESULTS_DIR` for the remote command. Frozen benchmark sources
-must match the reviewed fixture before any SSH or staging takes place.
 
 The Litigation/public-source quality diagnostic is also owned here:
 

@@ -344,8 +344,8 @@ async def test_goal_change_serializes_cleanup_keeps_history_and_deduplicates_rec
 
 
 @pytest.mark.asyncio
-async def test_four_independent_streams_share_goals_and_preserve_camera_evidence(tmp_path):
-    from mn_sdk_mcp import JobExchangeStore
+async def test_four_independent_streams_share_goals_and_preserve_camera_evidence(tmp_path, cctv_motifs):
+    from mn_sdk.mcp import JobExchangeStore
     from test_cctv_realtime_contract import four_cameras
 
     settings = camera_settings(four_cameras())

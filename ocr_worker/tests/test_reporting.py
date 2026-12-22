@@ -103,7 +103,7 @@ def test_optional_report_failure_cannot_lose_authoritative_results(
     if stage == "render":
         monkeypatch.setattr(reporting, "render", fail)
     elif stage == "handle":
-        monkeypatch.setattr("mn_sdk_web_ui.static_run_report_handle", fail)
+        monkeypatch.setattr("mn_sdk.web_ui.static_run_report_handle", fail)
     else:
         monkeypatch.setattr(reporting, "_publish", publish_or_fail)
     output = worker.execute()

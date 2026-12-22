@@ -8,9 +8,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from mn_blueprint_blocks.context import BlockContext
+from mn_sdk.blocks.context import BlockContext
 from mn_sdk.blueprints import blueprint_definition, compile_blueprint, read_blueprint, resolve_config
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 
 from blueprint_modernization_support import assert_modular_payload, assert_registry_handlers_import
 
@@ -183,10 +183,9 @@ def test_sandboxed_workers_model_and_memory_contract():
     skill = package.document("dependencies")["skills"][0]
     assert skill["setup"] == "on_install"
     assert {"type": "npm", "source": "npmjs", "name": "agent-desktop", "version": "1.3.1"} in compiled["skill_dependencies"]
-    assert not version_satisfies("1.4.1.dev24", skill["version"])
-    assert version_satisfies("1.4.1.dev25", skill["version"])
-    assert version_satisfies("1.4.1", skill["version"])
-    assert not version_satisfies("2.0.0", skill["version"])
+    assert version_satisfies("2.0.3", skill["version"])
+    assert not version_satisfies("2.0.2", skill["version"])
+    assert not version_satisfies("3.0.0", skill["version"])
     config = resolve_config(package).data
     assert config["inputs"]["payload"]["task"] == ""
     assert "input_folder" not in config["inputs"]["payload"] and "local_inputs" not in config

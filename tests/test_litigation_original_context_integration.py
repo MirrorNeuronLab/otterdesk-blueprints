@@ -27,7 +27,7 @@ def test_litigation_frozen_questions_at_paired_allowances(monkeypatch, tmp_path)
     from mn_context_benchmark.cross_datatype.blueprint_fixture import DEFAULT
     from mn_sdk.text_memory import runtime_text_memory
     from mn_sdk.source_query import source_text_query
-    from mn_sdk_rag import EvidenceSpan
+    from mn_sdk.rag import EvidenceSpan
 
     root = (
         Path(os.environ["OTTERDESK_TEST_RESULTS_DIR"])
@@ -39,7 +39,7 @@ def test_litigation_frozen_questions_at_paired_allowances(monkeypatch, tmp_path)
     for repository, folder, suffix in [
         (WORKSPACE / "Membrane/mn-context-engine", "src", ".rs"),
         (WORKSPACE / "Membrane/mn-context-engine-python-sdk", "src", ".py"),
-        (WORKSPACE / "mn-python-sdk", "mn_sdk", ".py"),
+        (WORKSPACE / "mn-sdk/python", "mn_sdk", ".py"),
         (BLUEPRINTS / "litigation_analyst", "payloads", ".py"),
     ]:
         code.extend(

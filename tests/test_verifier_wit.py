@@ -2,15 +2,15 @@
 from hashlib import sha256
 import json
 
-from mn_sdk.blueprint.wasm import invoke_component
 import pytest
+from wit_workflow_fixture import invoke_operation
 
 
 def test_composed_verifier_skills(verifier_component_environment):
     env = verifier_component_environment("functional_verifier")
 
     def invoke(operation, payload, **options):
-        return invoke_component(operation, payload, environment=env, **options)
+        return invoke_operation(operation, payload, env, **options)
 
     sources = {"src/main.py": "def read():\n    return 3\n"}
     inputs = {path: content.encode() for path, content in sources.items()}
@@ -26,11 +26,11 @@ def test_composed_verifier_skills(verifier_component_environment):
     assert [r["observed"] for r in observed] == [False, True]
     assert all(r["passed"] for r in observed)
     assert invoke("compare", {"expected": True, "baseline": True, "candidate": False}) == {"status":"unmet", "change":"regression"}
-    doc = {"title":"Coverage", "sections":[{"title":"<source>", "blocks":[
+    doc = {"title":"Coverage", "sections":[{"id":"source","title":"<source>", "blocks":[
         {"type":"findings","items":[{"text":"<unsafe>","source_refs":["check-1"]}]},
         {"type":"attachments","items":[{"label":"View","path":"src/report file.json"}]},
     ]}]}
-    rendered=invoke("report", {"document":doc})
+    rendered=invoke("report", {"document":doc}, grants=["skill.web-report.render"])
     assert "&lt;unsafe&gt;" in rendered["html"] and "<unsafe>" not in rendered["html"]
     assert "src/report%20file.json" in rendered["markdown"] and "Content-Security-Policy" in rendered["html"]
 
@@ -42,9 +42,9 @@ def test_wit_reconciliation_rejects_tampered_or_incomplete_plans(verifier_compon
         sort_keys=True,separators=(",",":"))
     signed = {"plan_id":sha256(canonical.encode()).hexdigest(),"canonical":canonical}
     def reconcile(plan):
-        return invoke_component("reconcile", {"signed_plan":plan,"records":[]}, environment=env)
+        return invoke_operation("reconcile", {"signed_plan":plan,"records":[]}, env)
     assert reconcile(signed)["verdict"] == "INCONCLUSIVE"
-    with pytest.raises(RuntimeError, match="reconcile"):
+    with pytest.raises(RuntimeError, match="plan changed after admission"):
         reconcile({**signed,"canonical":canonical.replace("one","two")})
 
 

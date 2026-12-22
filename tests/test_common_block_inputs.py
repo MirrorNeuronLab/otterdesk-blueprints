@@ -4,11 +4,11 @@ import json
 from pathlib import Path
 
 import pytest
-from mn_blueprint_blocks.context import BlockContext
+from mn_sdk.blocks.context import BlockContext
 from mn_sdk.blueprints import read_blueprint, resolve_config
 from mn_sdk.integrations.block_inputs import capture_declared_inputs
 from mn_sdk.local_input_paths import config_path_get
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads((ROOT / "index.json").read_text())

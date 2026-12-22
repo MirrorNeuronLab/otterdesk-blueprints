@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from mn_blueprint_blocks.context import BlockContext
+from mn_sdk.blocks.context import BlockContext
 from mn_sdk.blueprints import read_blueprint, resolve_config
 from mn_sdk.llm import LLMClient
 from mn_sdk.common.committed_artifacts import CommittedJsonStore

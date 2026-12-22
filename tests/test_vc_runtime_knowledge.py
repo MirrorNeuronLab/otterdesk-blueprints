@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 
 import pytest
-from mn_blueprint_blocks.context import BlockContext
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.blocks.context import BlockContext
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 from vc_assistant_docker.domain_test_support import load_domain_test_surface
 
 

@@ -7,11 +7,11 @@ import json
 from pathlib import Path
 
 import pytest
-from mn_blueprint_blocks.context import BlockContext
+from mn_sdk.blocks.context import BlockContext
 from mn_sdk.blueprint_support import read_human_events, record_human_response
 from mn_sdk.blueprint import approvals
 from mn_sdk.blueprints import read_blueprint, resolve_config
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 from procurement_review_support import procurement_chat
 
 ROOT = Path(__file__).resolve().parents[1] / "procurement_manager"

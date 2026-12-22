@@ -171,12 +171,7 @@ def _run_vc_manifest_handlers(runner, **options):
 
 
 def _expand_source_manifest(source: dict) -> dict:
-    sdk_parent = WORKSPACE / "mn-python-sdk"
-    sys.path.insert(0, str(sdk_parent))
-    try:
-        module = importlib.import_module("mn_sdk.manifest_converter")
-    finally:
-        sys.path.remove(str(sdk_parent))
+    module = importlib.import_module("mn_sdk.manifest_converter")
     return module.expand_manifest_source(
         source, root_dir=BLUEPRINT_DIR
     )
@@ -951,7 +946,7 @@ def test_vc_assistant_runtime_requirements_install_skills_with_pip():
     assert requirements == [
         "--index-url https://us-central1-python.pkg.dev/mirrorneuron-public-packages/agent-skills/simple/",
         "--extra-index-url https://pypi.org/simple",
-        "# DuckDB is a base dependency of mn-python-sdk-rag in dependencies.json.",
+        "# DuckDB is a base dependency of mn-sdk in dependencies.json.",
     ]
 
 
@@ -2266,8 +2261,8 @@ def test_complete_preprocessed_input_is_indexed_beyond_preview(tmp_path, text_me
 def test_actor_review_context_uses_markdown_and_keeps_witness_sideband(tmp_path, text_memory_transport):
     _load_runner()
     from domain.text_memory import snapshot_memory_context
-    from mn_blueprint_blocks.context import BlockContext
-    from mn_sdk_common.committed_artifacts import CommittedJsonStore
+    from mn_sdk.blocks.context import BlockContext
+    from mn_sdk.common.committed_artifacts import CommittedJsonStore
     context = {"workflow_step_id": "review", "agent_id": "reviewer", "report_only": True}
     block = BlockContext(CommittedJsonStore(tmp_path), "review", "test@1", step_id="review",
         job_id="test-memory-job", run_id="test-memory-run",
@@ -2931,7 +2926,7 @@ def test_runtime_steps_use_distributed_step_handlers(tmp_path):
     assert grouped_result["workflow_step_id"] == "assemble_company_packets"
     assert "final_artifact" not in grouped_result
     assert (run_dir / "workflow_state" / "company_packet_groups.json").exists()
-    from mn_sdk_common.committed_artifacts import CommittedJsonStore
+    from mn_sdk.common.committed_artifacts import CommittedJsonStore
     checkpoint = CommittedJsonStore(run_dir).read(grouped_result["state"])
     assert checkpoint["data"]["stage"] == "company_packet_grouper"
 

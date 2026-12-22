@@ -19,14 +19,14 @@ from mn_sdk.blueprints.worker_descriptors import resolved_worker_descriptor
 from mn_sdk.components import ComponentRegistry
 from mn_sdk.dependencies.wit import compose_wit_agents
 from mn_sdk.step_runtime import StepContext, invoke_handler
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 from mn_sdk.blueprint_support.local_inputs import stage_local_input_payloads, config_path_get, config_path_set, linked_config_paths
 
 
 def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id=None, llm_client=None, through_step=None, wit_service=None, wasmtime_timeout=30):
     inputs = dict(inputs or {})
     root = Path(__file__).resolve().parents[1] / blueprint_id
-    native_motifs = bool(json.loads((root / "workflow.json").read_text()).get("motifs"))
+    native_motifs = bool(json.loads((root / "dependencies.json").read_text()).get("motifs"))
     if native_motifs:
         sdk = os.environ.get("MN_SDK_BIN", "mn-sdk")
         runtime_config = json.loads(subprocess.check_output(
@@ -118,13 +118,8 @@ def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id
         config = node['config']
         binding = config['environment']
         if config['runner_module'] == "MirrorNeuron.Runner.Wasmtime":
-            if "wasm_capabilities" in config:
-                from wit_workflow_fixture import invoke_phase
-                return {"result":invoke_phase(config, payload, environment, service=wit_service, timeout=wasmtime_timeout)}
-            from mn_sdk.blueprint.wasm import invoke_component
-            value = invoke_component(config["wasm_config"]["operation"], payload,
-                environment={**environment, "MN_WASM_COMPONENT": config["wasm_component"]})
-            return {"result": value}
+            from wit_workflow_fixture import invoke_phase
+            return {"result": invoke_phase(config, payload, environment, service=wit_service, timeout=wasmtime_timeout)}
         context = StepContext(step_id=step_id, agent_id=flow['agent_id'], run_id=run_id,
             job_id=environment.get('MN_JOB_ID') or f'offline:{blueprint_id}',
             invocation_id=binding['MN_WORKFLOW_INVOCATION_ID'],

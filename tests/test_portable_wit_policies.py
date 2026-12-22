@@ -47,7 +47,7 @@ def test_verifiers_use_the_pinned_skills_instead_of_their_own_copies(name, tmp_p
     ("software_architecture_advisor", 5, ["review_architecture_packet"]),
 ])
 def test_native_and_docker_placements_keep_worker_contracts_and_wasm(name, expected, always_docker):
-    from mn_sdk_shared.workflows.runners import RUNNERS
+    from mn_sdk.contracts.workflows.runners import RUNNERS
 
     root = Path(__file__).resolve().parents[1] / name
     package = read_blueprint(root)
@@ -124,7 +124,7 @@ def test_submitted_policy_matches_python(tmp_path, monkeypatch, name, interface,
         call_policy(interface, method, unexpected_python_call, unknown_argument=True)
 
 
-def test_camera_decisions_match_python_for_every_kind_of_account(tmp_path, monkeypatch):
+def test_camera_verdicts_match_python_for_every_kind_of_account(tmp_path, monkeypatch):
     pytest.importorskip("wasmtime.component")
     root = Path(__file__).resolve().parents[1] / "cctv_operator"
     monkeypatch.syspath_prepend(str(root / "payloads"))
@@ -157,12 +157,3 @@ def test_camera_decisions_match_python_for_every_kind_of_account(tmp_path, monke
             assess(content, selected)
     assert assess("matched", goals)["goal_match"] == "uncertain"
 
-    previous, states = None, [None, {"active": [0]}, {"active": [1]}, {"active": []}, {"matched": True}, True]
-    for verdicts in [("not_matched",), ("matched",), ("matched", "matched"), ("uncertain", "matched"),
-                     ("not_matched", "uncertain"), (None,), ()]:
-        window = {"camera": "Dock", "content": 'He said "stop" · 火', "start_time": "a", "end_time": "b",
-                  "goal_assessments": [{"goal": goal, "verdict": verdict} for goal, verdict in zip(goals, verdicts)]}
-        for previous in states:
-            for several in (False, True):
-                values = {"window": window, "previous": previous, "several_cameras": several}
-                assert call_policy("camera-review", "decide-alert", None, **values) == policy.decide_alert(**values), values

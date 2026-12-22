@@ -2,8 +2,8 @@
 
 import importlib
 import json
-from mn_blueprint_blocks.context import BlockContext
-from mn_sdk_common.committed_artifacts import CommittedJsonStore
+from mn_sdk.blocks.context import BlockContext
+from mn_sdk.common.committed_artifacts import CommittedJsonStore
 from mn_sdk.blueprints import blueprint_definition
 from pathlib import Path
 
@@ -45,7 +45,8 @@ def test_source_profile_prepares_membrane_without_unused_runtime_recall():
     assert blueprint_requires_context_engine(compiled, config, env={})
     dependencies = package.document("dependencies")
     assert "mirrorneuron-docs-to-markdown-skill" in {d["name"] for d in dependencies["skills"]}
-    assert next(d for d in dependencies["packages"] if d["name"] == "mirrorneuron-python-sdk")["extras"] == ["context"]
+    assert next(d for d in dependencies["packages"] if d["name"] == "mn-sdk")["extras"] == [
+        "blueprint-blocks", "context", "job-response", "mcp", "models", "rag", "web-ui"]
 
 
 def test_input_context_survives_failed_first_stage_and_retains_complete_documents(discovery, monkeypatch):

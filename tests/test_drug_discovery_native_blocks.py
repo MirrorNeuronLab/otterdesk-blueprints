@@ -5,10 +5,10 @@ import json
 from pathlib import Path
 
 import pytest
-from mn_blueprint_blocks.context import BlockContext
-from mn_blueprint_blocks.contracts import BlockError
+from mn_sdk.blocks.context import BlockContext
+from mn_sdk.blocks.contracts import BlockError
 from mn_sdk.blueprints import read_blueprint, resolve_config
-from mn_sdk_common.committed_artifacts import CommittedJsonStore, CommittedArtifactIntegrityError
+from mn_sdk.common.committed_artifacts import CommittedJsonStore, CommittedArtifactIntegrityError
 
 BLUEPRINT = Path(__file__).resolve().parents[1] / "drug_discovery_research_assistant"
 

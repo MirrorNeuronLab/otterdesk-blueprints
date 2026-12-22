@@ -26,7 +26,7 @@ Prefer a WIT component for a portable skill. Use pip for native or container wor
 
 1. Write the product contract in the package’s `SPEC.md`. Name the input, the evidence the supervisor will see, any decisions that require approval, and what counts as completion or readiness.
 2. Create a v1 `manifest.json` with a unique ID, name, version, and the role files `workflow.json`, `execution.json`, `contracts.json`, `dependencies.json` and `config/default.json`. Set `"payload_api": "mn.blueprint.v1"`. Add the required product, setup, conversation and other extension files for the chosen experience. Record only operator-tunable defaults in config.
-3. Declare required inputs, types, linked config fields, output paths and optional artifacts in the contracts. Use `@/examples/sample_inputs` for a bundled sample and include that sample. Declare skills, agents and SDK components in dependencies. A stock block needs the `mn-blueprint-blocks` distribution. Use matching SDK builds with the v1 payload API on the controller and execution nodes. The catalog requires `mirrorneuron-python-sdk>=1.4.1.dev46,<2` for released packages.
+3. Declare required inputs, types, linked config fields, output paths and optional artifacts in the contracts. Use `@/examples/sample_inputs` for a bundled sample and include that sample. Declare skills and the SDK in dependencies. Every Python package declares `mn-sdk>=0.1.5` once and selects features with `extras`, such as `blueprint-blocks` for a stock block. Use matching SDK builds on the controller and execution nodes.
 4. The creation script sets up the public repository and pinned submodule.
    Add the folder ID to `index.json` when the implemented co-worker is ready
    for catalog publication. Keep its README, setup guide and tests aligned
@@ -136,7 +136,7 @@ For a live page, declare the Web UI companion and bind the listener with
 `resolve_web_ui_binding`. Register `binding.advertised_url(port)` after the
 listener starts so the proxy uses the address assigned by the runner.
 
-Use the public APIs of any declared companion component, skill or agent for its own domain. To import an SDK companion such as `mn_sdk_web_ui`, list its distribution (`mn-python-sdk-web-ui`) in `dependencies.json`. The compiler rejects undeclared SDK companions, private companion imports, and platform CLI or API imports. The CLI client, native-resource registry, submission pipeline, runner commands and worker environment variables belong to MirrorNeuron. A new reusable capability belongs in its owning SDK component or skill, with a contract test, before a blueprint imports it.
+Use the public APIs of any declared companion component, skill or agent for its own domain. To import an optional SDK component such as `mn_sdk.web_ui`, list its extra (`web-ui`) on `mn-sdk` in `dependencies.json`. The compiler rejects undeclared components, private companion imports, and platform CLI or API imports. The CLI client, native-resource registry, submission pipeline, runner commands and worker environment variables belong to MirrorNeuron. A new reusable capability belongs in its owning SDK component or skill, with a contract test, before a blueprint imports it.
 
 ## Verify the package
 

@@ -10,6 +10,9 @@ import mn_sdk.model_runtime as model_runtime
 from mn_sdk.blueprints import read_blueprint, resolve_config
 from mn_sdk.model_access.runtime import clear_runtime_model_cache, ensure_runtime_model
 
+NANO = "nemotron-3.5-bolt-e4b:q4_k_m"
+MEDIUM = "inkling-2-mini:q4_k_m"
+
 
 @pytest.mark.parametrize(
     (
@@ -21,49 +24,15 @@ from mn_sdk.model_access.runtime import clear_runtime_model_cache, ensure_runtim
         "selected_node",
     ),
     [
-        ("vc_assistant", "apple", 16384, None, "nemotron-3.5-bolt-e4b:q4_k_m", "local"),
-        ("vc_assistant", "nvidia", 8192, None, "nemotron-3.5-bolt-e4b:q4_k_m", "local"),
-        (
-            "procurement_manager",
-            "apple",
-            23552,
-            None,
-            "nemotron-3.5-bolt-e4b:q4_k_m",
-            "local",
-        ),
-        ("procurement_manager", "apple", 24576, None, "bonsai2:ptq1_0", "local"),
-        (
-            "procurement_manager",
-            "nvidia",
-            8192,
-            None,
-            "nemotron-3.5-bolt-e4b:q4_k_m",
-            "local",
-        ),
-        (
-            "procurement_manager",
-            "apple",
-            24576,
-            131072,
-            "nemotron-3.5-lightning:latest",
-            "remote",
-        ),
-        (
-            "vc_assistant",
-            "nvidia",
-            131072,
-            None,
-            "nemotron-3.5-lightning:latest",
-            "local",
-        ),
-        (
-            "vc_assistant",
-            "apple",
-            16384,
-            131072,
-            "nemotron-3.5-lightning:latest",
-            "remote",
-        ),
+        ("vc_assistant", "apple", 16384, None, NANO, "local"),
+        ("vc_assistant", "nvidia", 8192, None, NANO, "local"),
+        ("procurement_manager", "nvidia", 8192, None, NANO, "local"),
+        # The catalog asks for 32 GB before it picks the medium tier by itself.
+        ("procurement_manager", "apple", 28672, None, NANO, "local"),
+        ("procurement_manager", "apple", 32768, None, MEDIUM, "local"),
+        ("vc_assistant", "nvidia", 131072, None, MEDIUM, "local"),
+        ("procurement_manager", "apple", 24576, 131072, MEDIUM, "remote"),
+        ("vc_assistant", "apple", 16384, 131072, MEDIUM, "remote"),
     ],
 )
 @pytest.mark.parametrize("installed", [False, True])
@@ -79,13 +48,17 @@ def test_blueprint_model_selection_preserves_default_and_explicit_model_contract
 ):
     root = Path(__file__).resolve().parents[1]
     config = resolve_config(read_blueprint(root / blueprint_id)).data
-    catalog_file = Path(model_runtime.__file__).with_name("model_catalog.json")
+    catalog_file = Path(model_runtime.__file__).parents[1] / "contracts/model_catalog.json"
     catalog = {
         entry["id"]: entry for entry in json.loads(catalog_file.read_text())["models"]
     }
     monkeypatch.setattr(model_runtime, "load_model_catalog", lambda: catalog)
     prepared = []
     prepared_contexts = []
+
+    installed_models = (
+        [{"id": expected, "model": catalog[expected]["model"]}] if installed else []
+    )
 
     class Core:
         def get_resource(self):
@@ -131,20 +104,13 @@ def test_blueprint_model_selection_preserves_default_and_explicit_model_contract
                             else "192.0.2.2",
                             "port": 55052,
                         },
+                        "runtime_status": {"models": {"status": {"models": installed_models}}},
                     }
                     for node in self.get_resource()["nodes"]
                 ]
             }
 
-    class Native:
-        def get_resource(self):
-            return {
-                "models": [{"id": expected, "model": catalog[expected]["model"]}]
-                if installed
-                else []
-            }
-
-        def prepare_runtime_model(self, request):
+        def prepare_runtime_model(self, request, **_options):
             prepared.append(request["id"])
             prepared_contexts.append(request.get("context_size"))
             return {
@@ -171,7 +137,7 @@ def test_blueprint_model_selection_preserves_default_and_explicit_model_contract
             backend=llm.get("backend", "auto"),
             context_size=llm.get("context_size"),
             control_client=Core(),
-            client_factory=lambda **_: Native(),
+            client_factory=lambda **_: pytest.fail("Core owns model preparation"),
             env={"MN_RUNTIME_MODEL_MANAGED": "1"},
         )
         assert binding.catalog_id == expected

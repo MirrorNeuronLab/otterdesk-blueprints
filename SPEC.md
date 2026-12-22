@@ -216,14 +216,14 @@ as through the affected catalog integration.
 
 SDK workflow capabilities are declared in the `packages` array in
 `dependencies.json`; domain skills remain in `skills` and agents in `agents`.
-Every package and skill declaration uses `type: "pip"`, `source: "gar"`, its full
-Python distribution name, and the PEP 440 release range `>=1.3.47`. For example:
+The SDK is one package, `mn-sdk`; its `extras` select the capabilities that a
+blueprint uses. Skills keep their own distribution names and version ranges:
 
 ```json
-{"type": "pip", "source": "gar", "name": "mn-python-sdk-rag", "version": ">=1.3.58.dev0,<2"}
+{"type": "pip", "source": "gar", "name": "mn-sdk", "version": ">=0.1.5", "extras": ["mcp", "rag"]}
 ```
 
-Local installation resolves SDK packages from `mn-python-sdk/packages` and skills
+Local installation takes the SDK from the `mn-sdk` checkout and skills
 from `mn-skills` or this blueprint's `payloads/skills` projects by distribution
 name, ignoring the declared release version. Local setup enables
 `MN_USE_LOCAL_SKILLS=1`. Binary mode retains GAR version constraints and does not select bundled

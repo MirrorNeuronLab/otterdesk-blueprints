@@ -5,12 +5,14 @@ import json
 from datetime import datetime
 
 import pytest
-from mn_sdk_mcp import JobExchangeStore
+from mn_sdk.mcp import JobExchangeStore
 
 from cctv_operator.payloads.domain.caption_store import CaptionStore
 from cctv_operator.payloads.domain.errors import CameraStateError
 from cctv_operator.payloads.domain.publication import Publisher
 from test_cctv_realtime_protocol import CHUNK, make_analysis
+
+pytestmark = pytest.mark.usefixtures("cctv_motifs")
 
 
 def caption(analysis):
@@ -67,7 +69,7 @@ def test_ordinary_windows_remain_saved_without_repeated_chat_updates(tmp_path):
 async def test_goal_timeline_and_chat_share_the_window_snapshot(tmp_path):
     from cctv_operator.payloads.domain.preview import Preview
     from cctv_operator.payloads.domain.window_evidence import assessment, box_coordinates
-    from mn_sdk_mcp.activity import normalize_job_activity
+    from mn_sdk.mcp.activity import normalize_job_activity
     from test_cctv_realtime_history import coat
     analysis, _, _, _ = make_analysis(tmp_path)
     analysis.session_id, analysis.state["model"], analysis.revision = "session", "Cosmos3-Edge", 2
@@ -108,7 +110,7 @@ async def test_goal_timeline_and_chat_share_the_window_snapshot(tmp_path):
 
 @pytest.mark.asyncio
 async def test_each_goal_alerts_independently_and_only_on_a_new_possible_sighting(tmp_path):
-    from mn_sdk_mcp.activity import normalize_job_activity
+    from mn_sdk.mcp.activity import normalize_job_activity
 
     goals = ["People without safety helmets", "Open loading door", "A vehicle in the walkway",
              "Spilled liquid", "Smoke"]

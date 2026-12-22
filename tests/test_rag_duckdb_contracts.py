@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from mn_sdk.blueprints import read_blueprint, blueprint_definition, resolve_config
-from mn_sdk_rag import RagConfig, RagError
+from mn_sdk.rag import RagConfig, RagError
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads((ROOT / "index.json").read_text())
@@ -28,7 +28,7 @@ def test_current_catalog_uses_base_duckdb_rag_and_explicit_knowledge(name, tmp_p
     ).backend == "duckdb"
     dependencies = json.loads((ROOT / name / "dependencies.json").read_text())["packages"]
     if any(p["type"] == "pip" for p in dependencies):  # A Wasm blueprint links SDK components instead.
-        assert "mirrorneuron-python-sdk" in {p["name"] for p in dependencies}
+        assert "mn-sdk" in {p["name"] for p in dependencies}
     for declaration in dependencies:
         assert "milvus" not in declaration.get("extras", [])
     resources = manifest["metadata"]["job_data"]["resources"]
@@ -48,13 +48,13 @@ def test_payload_rag_consumers_declare_the_worker_dependency(name):
         if isinstance(node, (ast.Import, ast.ImportFrom))
     ]
     uses_rag = any(
-        isinstance(node, ast.ImportFrom) and (node.module or "").startswith("mn_sdk_rag")
-        or isinstance(node, ast.Import) and any(alias.name.startswith("mn_sdk_rag") for alias in node.names)
+        isinstance(node, ast.ImportFrom) and (node.module or "").startswith("mn_sdk.rag")
+        or isinstance(node, ast.Import) and any(alias.name.startswith("mn_sdk.rag") for alias in node.names)
         for node in imports
     )
     if uses_rag:
         dependencies = read_blueprint(ROOT / name).document("dependencies")["packages"]
-        assert "mn-python-sdk-rag" in {p["name"] for p in dependencies}
+        assert any(p["name"] == "mn-sdk" and "rag" in p["extras"] for p in dependencies)
 
 
 @pytest.mark.parametrize("backend", ["redis_vector_rag", "milvus", "lexical_plain_text"])
@@ -74,4 +74,4 @@ def test_mac_private_evidence_has_explicitly_disabled_product_rag():
     package = read_blueprint(ROOT / "mac_security_investigator")
     assert package.extension("mn.rag")["enabled"] is False
     assert blueprint_definition(package)["knowledge_rag"]["enabled"] is False
-    assert "mn-python-sdk-rag" not in {r["name"] for r in package.document("dependencies")["packages"]}
+    assert all("rag" not in r.get("extras", []) for r in package.document("dependencies")["packages"])

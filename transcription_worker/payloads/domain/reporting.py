@@ -6,7 +6,7 @@ from pathlib import Path
 
 from mn_sdk.blueprint.hooks import fingerprint, report_activity
 from mn_sdk.blueprint.outputs import publish_artifact_bundle
-from mn_sdk_common.publication import ArtifactWrite
+from mn_sdk.common.publication import ArtifactWrite
 
 ASSETS = Path(__file__).with_name("report_assets")
 
