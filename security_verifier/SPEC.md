@@ -10,9 +10,12 @@ A passing check needs at least one verified observation. The report lists exclud
 
 The authorization view identifies the scope of function-, object-, service- and tenant-level evidence using versioned requirement IDs. The workflow check inspects effective job permissions and mutable action references. Deployment policy and advisory freshness are shown where evidence is available. [OWASP ASVS authorization requirements](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md) · [GitHub Actions secure use](https://docs.github.com/en/actions/reference/security/secure-use).
 
+## Formal checks
+
+A JSON role and action policy gets an **access policy** check. It proves each access rule that the specification states in the policy's own words, and lists any request that the change newly allows. The contract is in the suite specification under Formal checks.
 
 ## WASI 0.3 execution
 
 Standalone runs and suite assignments need 2 GiB of RAM. The specialist calls no model.
 
-Core schedules every step, owns retries and cancellation, and validates child plans. Each admitted step runs as a Rust WASI 0.3 command under Wasmtime. At submission the SDK links the six mn-skills components declared in `skills` and its shared workflow block declared in `packages`. The phase can use the run-scoped artifact, model, approval, and mailbox imports granted in `execution.json`.
+Core schedules every step, owns retries and cancellation, and validates child plans. Each admitted step runs as a Rust WASI 0.3 command under Wasmtime. At submission the SDK links the nine mn-skills components declared in `skills` and its shared workflow block declared in `packages`. The phase can use the run-scoped artifact, model, approval, and mailbox imports granted in `execution.json`.

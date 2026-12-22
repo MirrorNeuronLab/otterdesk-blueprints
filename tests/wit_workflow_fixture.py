@@ -13,6 +13,10 @@ from threading import Thread
 from mn_sdk.common.committed_artifacts import CommittedArtifactConflict, CommittedJsonStore, COMMITTED_BYTES_VERSION, COMMITTED_JSON_VERSION
 
 LIMIT = 16 * 1024 * 1024
+# Answers formal checks: a function of the operation and its arguments. When unset, the
+# skills are missing from the node, as they are before an administrator installs them.
+FORMAL = None
+FORMAL_SKILLS = ("skill.code-proof.", "skill.policy-proof.", "skill.model-checking.")
 
 
 def invoke_operation(operation, payload, environment, *, input_files=None, grants=()):
@@ -95,6 +99,9 @@ def invoke_phase(config, payload, environment, *, service=None, timeout=30, outp
                                 # Core sends this grant to the skill installed on the node.
                                 from mn_web_report_skill.wit import render
                                 value=render(**json.loads(args[0]))
+                            elif op.startswith(FORMAL_SKILLS):
+                                if FORMAL is None: raise ValueError("native_skill_unavailable")
+                                value=FORMAL(op,json.loads(args[0]))
                             elif service is not None:
                                 value=service(op,args)
                             else:

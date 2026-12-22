@@ -57,6 +57,9 @@
           "static_code_analysis_skill",
           "verification_checks_skill",
           "web_report_skill",
+          "code_proof_skill",
+          "model_checking_skill",
+          "policy_proof_skill",
           "mn_sdk_workflow_blocks"
         ]
       }
@@ -119,6 +122,7 @@
               ".sh",
               ".sql",
               ".swift",
+              ".tla",
               ".toml",
               ".ts",
               ".tsx",
@@ -135,7 +139,8 @@
         "with": {
           "wasm_capabilities": [
             "artifacts.read",
-            "artifacts.commit"
+            "artifacts.commit",
+            "skill.policy-proof.check"
           ],
           "wasm_config": {
             "role": "security"

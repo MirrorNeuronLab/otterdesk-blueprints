@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from block_workflow_fixture import run_sample
+from mn_sdk.blueprints import read_blueprint
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "software_verifier_suite/examples/dispatch_review/comparison"
@@ -109,6 +110,16 @@ def test_a_model_outage_leaves_one_rule_unknown_and_still_checks_the_next(tmp_pa
     assert report["results"][0]["reason"] == "model_unavailable" and "change" not in report["results"][0]
     assert calls == [True] * 3 + [False] * 2
     assert "The model was unavailable" in (folder / "web/index.html").read_text()
+
+
+def test_recorded_cases_reach_the_specialist_that_owns_them(tmp_path):
+    values = {k.removeprefix("inputs.payload."): v for k, v in read_blueprint(ROOT / "software_verifier_suite").extension(
+        "mn.ui")["setup_guide"]["sample"]["values"].items() if "assurance" in k}
+    values |= {"input_folder": str(SAMPLE), "evidence_folder": str(SAMPLE.parent / "evidence")}
+    for role, claim in {"security": "Reviewer archive permission", "compatibility": "Retrying creates one queue entry"}.items():
+        run = run_sample(f"{role}_verifier", inputs=values, config={"inputs": {"payload": values}}, runs_root=tmp_path)
+        claims = {c["claim"] for c in run["final_artifact"]["aspect"]["cases"]}
+        assert claim in claims and len(claims) == (3 if role == "security" else 2)
 
 
 def comparison(folder, base, head):

@@ -4,6 +4,13 @@
     {
       "type": "wit",
       "source": "skill",
+      "name": "code_proof_skill",
+      "version": "1.0.0",
+      "sha256": "d2b38eac797cb5353995ab599f19b45f32cfdf28ca3400a5cf727847f2fdf488"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
       "name": "code_search_skill",
       "version": "1.0.0",
       "sha256": "bacfa9635d534f276b7ce389a6fe57c5ff7dd1a13cfb80d7c5fb6d652d5452cf"
@@ -25,9 +32,23 @@
     {
       "type": "wit",
       "source": "skill",
+      "name": "model_checking_skill",
+      "version": "1.0.0",
+      "sha256": "3a22f3e55b7b1551cf9e0300d5ad37579c2413f373b6c5a04ad7fef8bc524184"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
+      "name": "policy_proof_skill",
+      "version": "1.0.0",
+      "sha256": "073f024c47e6212742f266b7ae1400d1d50b74b63072e3a84dc646fb480a5d79"
+    },
+    {
+      "type": "wit",
+      "source": "skill",
       "name": "static_code_analysis_skill",
       "version": "1.0.0",
-      "sha256": "170d78e3e804f9b65f18a0a7a7468237e784abbf5331d158c387f7b3c08dab6a"
+      "sha256": "86bc7361bc05d1947fba55ec79e1eb90260dd013048d7a7091cd0bd0a68f2050"
     },
     {
       "type": "wit",

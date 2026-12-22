@@ -1,0 +1,3 @@
+- **Permission checks in code.** Removing `if user.role != "supervisor"` from a function is not detected by the Security specialist. The policy proof reads JSON policies, not code. State the rule in the specification, so that the rule review examines it.
+- **Classes, files and code without type hints.** The input and comparison checks can't read them. The report lists the changed function as not covered.
+- **A wrong value that isn't an error.** In "last item read past the end", Python accepts the index `-1`, so nothing fails and the Functional specialist reports nothing. The Compatibility specialist does report the changed result.

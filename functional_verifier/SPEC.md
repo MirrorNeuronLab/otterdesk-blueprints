@@ -8,9 +8,12 @@ The standalone workflow captures staged UTF-8 source, executes the approved scop
 
 A passing check needs at least one verified observation. The report lists excluded, blocked and inconclusive work. Pinned external evidence must match the selected suite, cases, target and subject. A retry preserves the first attempt. A changed candidate requires a fresh run. Scope and evidence are confidential and review-only.
 
+## Formal checks
+
+Python functions with an assertion, a division or an item lookup get an **every input** check, which looks for any input that breaks them. To prove a condition of your own, add a `formal_check` with method `code_check` and an `ensures` condition such as `len(result) > 0`. The contract is in the suite specification under Formal checks.
 
 ## WASI 0.3 execution
 
 Standalone runs and suite assignments need 2 GiB of RAM. The specialist calls no model.
 
-Core schedules every step, owns retries and cancellation, and validates child plans. Each admitted step runs as a Rust WASI 0.3 command under Wasmtime. At submission the SDK links the six mn-skills components declared in `skills` and its shared workflow block declared in `packages`. The phase can use the run-scoped artifact, model, approval, and mailbox imports granted in `execution.json`.
+Core schedules every step, owns retries and cancellation, and validates child plans. Each admitted step runs as a Rust WASI 0.3 command under Wasmtime. At submission the SDK links the nine mn-skills components declared in `skills` and its shared workflow block declared in `packages`. The phase can use the run-scoped artifact, model, approval, and mailbox imports granted in `execution.json`.
