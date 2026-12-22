@@ -35,7 +35,7 @@ Agents and steps are separate concepts:
 
 - An **agent** is a reusable specialist worker with a role and bounded responsibility.
 - A **step** is a durable phase in the workflow DAG. It owns its input/output contract and internal collaboration graph.
-- `workflow.json` connects logical steps with `needs` and pinned motifs. The research planner, five public-research specialists and reconciler use `mn-motifs.plan_fan_out_join@1`. Report writing and publication use `mn-motifs.work_publish@1`. The other steps use `StepSpec` definitions.
+- `workflow.json` connects logical steps with `needs` and pinned motifs. The research planner, five public-research specialists and reconciler use `mn-motifs.plan_fan_out_join@1`. The seven scorers and their auditor use `mn-motifs.fan_out_join@1`. Report writing and publication use `mn-motifs.work_publish@1`. The other steps use `StepSpec` definitions.
 - The compiler expands each step into a generic start boundary, its agent graph, and a generic end boundary.
 - A step may invoke one or many agents, and the same agent may be reused with a unique call alias.
 - `execution.json` binds domain hooks to the SDK’s `mn.blocks.domain_operation@1` block. `dependencies.json` declares the shared skills and SDK packages.

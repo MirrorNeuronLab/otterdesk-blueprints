@@ -355,4 +355,4 @@ The workers build the company queue from fingerprints and watch state. The seven
 
 All 21 Python workers use the stock `Native runner` worker. The SDK prepares a native Python environment on the submitting computer and proxies the worker through Core’s Native runner supervision. Public research follows the declared time limits and browser policy. The selected OCR, browser and model providers supply their own runtime services.
 
-The pinned research and publication motifs own the corresponding workflow edges. The SDK domain-operation block owns each specialist invocation. Domain hooks retain the screening rules, provenance checks and report layout.
+The pinned research, scoring and publication motifs own the corresponding workflow edges. The SDK domain-operation block owns each specialist invocation. Domain hooks retain the screening rules, provenance checks and report layout.

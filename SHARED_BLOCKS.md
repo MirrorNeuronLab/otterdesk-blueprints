@@ -20,9 +20,25 @@ Look here before you write a helper. See the current inventory in
 | Reject model claims without support: unknown references, invented numbers, quotes that are not in the source | `grounded_output_skill`: `GroundedCheck` | Procurement Manager |
 | Read what one person wrote from an email archive | `email_archive_skill`: `authored_messages` | Personal Writing Style Imitation |
 | Render Word, Excel and PowerPoint files to PDF before OCR | `nvidia_ocr_skill.office`: `render_office_pdf` | OCR Worker |
+| Run an Isaac Sim scene and read its cameras | `isaac_sim_skill`: `scene_command`, `Cameras` | Web Lab Operator, DeepStream Hotel Tracker |
 | Serve the pinned OCR and transcription models | `nvidia_ocr_skill/runtime` and `nvidia_transcribe_skill/runtime` | OCR Worker, Transcription Worker |
 
 These helpers need skills version 2.0.3 or later. Each skill's README has an example.
+
+## Shared workflow shapes
+
+A blueprint with a `workflow.json` binds these graphs from `mn-motifs`. One that uses SDK blocks lists its steps
+in `extensions/blocks.json` and does not need them.
+
+| Shape | Graph | Used by |
+| --- | --- | --- |
+| Steps that follow one another | `linear_three`, `linear_four` | Litigation Analyst (Wasm), Mac Security Investigator (Wasm) |
+| Plan the work, do it in parallel, join the results | `plan_fan_out_join` | VC Assistant (all three) |
+| Give several specialists the same input, then join their answers in one step | `fan_out_join` | VC Assistant (all three) |
+| Do the work, then publish it | `work_publish` | VC Assistant (all three) |
+| Investigate and challenge in a limited number of rounds | `bounded_child_rounds` | Litigation Analyst (Wasm) |
+| Decide from collected evidence | `evidence_decision` | Procurement Manager (Wasm) |
+| Verify a plan and review the result | `verification_review` | The four verifiers |
 
 ## Shared SDK mechanics
 

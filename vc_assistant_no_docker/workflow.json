@@ -190,7 +190,23 @@
         "reconcile_research_evidence"
       ],
       "run": {
-        "definition": "steps.calculate_valuation_scores"
+        "with": {
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "path": [
+                "reconciled_evidence",
+                "result"
+              ],
+              "step_id": "reconcile_research_evidence"
+            }
+          },
+          "outputs": {
+            "valuation_scores": {
+              "$ref": "flow_output"
+            }
+          }
+        }
       }
     },
     {
@@ -201,11 +217,23 @@
       "id": "audit_valuation_analysis",
       "kind": "stage",
       "label": "Audit Valuation Analysis",
-      "needs": [
-        "calculate_valuation_scores"
-      ],
       "run": {
-        "definition": "steps.audit_valuation_analysis"
+        "with": {
+          "fields": {
+            "previous": {
+              "$ref": "upstream",
+              "path": [
+                "valuation_scores"
+              ],
+              "step_id": "calculate_valuation_scores"
+            }
+          },
+          "outputs": {
+            "audited_analysis": {
+              "$ref": "flow_output"
+            }
+          }
+        }
       }
     },
     {
@@ -320,6 +348,56 @@
           "step": "reconcile_research_evidence",
           "agents": [
             "research_reconciler"
+          ]
+        }
+      }
+    },
+    {
+      "uses": "mn-motifs.fan_out_join@1",
+      "sha256": "8dfe1012031d236251ef4ae0572f5aecbe084dcc8034f523889e2b8a056642bb",
+      "inputs": {
+        "document_folder": {
+          "$ref": "run_input",
+          "path": [
+            "document_folder"
+          ]
+        },
+        "force_reprocess": {
+          "$ref": "run_input",
+          "path": [
+            "force_reprocess"
+          ]
+        },
+        "monitoring": {
+          "$ref": "run_input",
+          "path": [
+            "monitoring"
+          ]
+        },
+        "output_folder": {
+          "$ref": "run_input",
+          "path": [
+            "output_folder"
+          ]
+        }
+      },
+      "bindings": {
+        "work": {
+          "step": "calculate_valuation_scores",
+          "agents": [
+            "berkus_scorer",
+            "scorecard_bill_payne_scorer",
+            "risk_factor_summation_scorer",
+            "venture_capital_method_scorer",
+            "first_chicago_scorer",
+            "comparables_market_multiple_scorer",
+            "cost_to_duplicate_scorer"
+          ]
+        },
+        "join": {
+          "step": "audit_valuation_analysis",
+          "agents": [
+            "score_consistency_auditor"
           ]
         }
       }

@@ -1582,6 +1582,7 @@ def test_vc_compiled_steps_assign_explicit_reusable_agents(variant, runner_modul
         "claim_normalizer",
     )
     assert {motif["uses"] for motif in source["motifs"]} == {
+        "mn-motifs.fan_out_join@1",
         "mn-motifs.plan_fan_out_join@1",
         "mn-motifs.work_publish@1",
     }
