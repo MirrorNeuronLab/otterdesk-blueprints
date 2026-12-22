@@ -26,7 +26,7 @@ def _source_files(blueprint: str):
         relative = path.relative_to(root)
         if relative.as_posix() == "config/default.json" or path.name == "package-lock.json":
             continue
-        if any(part in {"tests", "test", "examples", "fixtures", "node_modules", "dist", ".claude"} for part in relative.parts):
+        if any(part in {"tests", "test", "examples", "fixtures", "node_modules", "dist", ".claude", ".synapsy"} for part in relative.parts):
             continue
         if path.name.startswith("test_"):
             continue

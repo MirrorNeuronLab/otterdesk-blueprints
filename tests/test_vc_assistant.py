@@ -1523,7 +1523,8 @@ def test_vc_manifest_agent_dependencies_are_imported_and_runtime_boundaries_are_
         if "stereotype" in group["with"]
     }
     assert worker_stereotypes == {
-        "public_browser_worker": ("collect_public_research",),
+        # Planning can look up a company before it writes the research plan.
+        "public_browser_worker": ("plan_public_research", "collect_public_research"),
         "internal_write_worker": ("write_company_reports", "publish_batch_summary"),
     }
     assert source["agents"] == {"registry": source["agents"]["registry"]}
