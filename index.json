@@ -7,7 +7,6 @@
   "security_verifier",
   "compatibility_verifier",
   "reliability_verifier",
-  "litigation_analyst",
   "litigation_analyst_wasm",
   "vc_assistant_docker",
   "vc_assistant",

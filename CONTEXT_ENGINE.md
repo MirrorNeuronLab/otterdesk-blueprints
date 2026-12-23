@@ -13,7 +13,7 @@ ingestion and citation-backed input/output/procedure queries.
 | mac_security_investigator | Enabled | Loopback-only authored assertion graphs with source locators, pinned scope/knowledge revision, local temporal witnesses; deterministic disable profile is explicit |
 | cctv_operator | Disabled | NVIDIA owns current-video inference; source-scoped Job caption history uses its declared SQLite state and complete Markdown outputs |
 | drug_discovery_research_assistant | Source intelligence | Approved input Markdown, configured procedure and saved scientific results for stable Job Chat; runtime TextMemory recall disabled |
-| software_architecture_advisor | Enabled | Complete frozen source text, runtime decisions and canonical memory recall |
+| software_architecture_advisor | Enabled | Complete frozen source text; review outcomes related to the files they cite, recalled through the memory graph |
 | litigation_analyst | Enabled | Complete normalized case corpus, specialist observations and durable context turns |
 | vc_assistant | Enabled | Complete redacted inputs, restricted input principals and normalized runtime claims, source qualification and method observations |
 | financial_advisor | Disabled | Domain evidence/reporting and product knowledge; no TextMemory calls |

@@ -160,8 +160,22 @@ class MemoryService:
                     found.sort(key=lambda r: (-sum(word in r['text'].lower() for word in words), r['source_id']))
                     return {'status': 'ready' if found else 'not_found_in_searched_scope',
                             'records': found[:request['limit']], 'witness': {'fixture_witness': 'sideband only'}}
+                if request['stages'][0]['mode'] == 'graph':
+                    # One hop towards the seeds over authored relations.
+                    plan = request['stages'][0]['graph']
+                    assert plan['direction'] == 'incoming' and plan['max_hops'] == 1
+                    facts = [{'source_node': 'entity:' + source, 'relation': relation, 'target_node': 'entity:' + target,
+                              'support_id': source_id, 'support_revision': digest(text)}
+                             for source_id, text in sorted(files.items())
+                             if not metadata.get(source_id, {}).get('allow') or principal in metadata[source_id]['allow']
+                             for source, relation, target in authored_relations(text)
+                             if target in plan['seeds'] and relation in plan['relations']]
+                    return {'status': 'ready' if facts else 'not_found_in_searched_scope', 'records': [],
+                            'computed': [], 'graph_facts': facts, 'witness': {'fixture_witness': 'sideband only'}}
                 projected = []
                 for source_id, text in sorted(files.items()):
+                    if request.get('sources') and source_id not in request['sources']:
+                        continue
                     allow = metadata.get(source_id, {}).get('allow', [])
                     if allow and principal not in allow:
                         continue
@@ -197,6 +211,16 @@ class MemoryService:
                 pass
 
         return Client()
+
+
+def authored_relations(text):
+    lines = text.splitlines()
+    if '## Relations' not in lines:
+        return
+    for line in lines[lines.index('## Relations') + 4:]:
+        if not line.startswith('|'):
+            return
+        yield [json.loads(cell.strip()) for cell in line.strip('|').split('|')]
 
 
 def digest(text):

@@ -128,13 +128,15 @@ def answer(system, prompt):
 class Host:
     def __init__(self, store, staged, membrane, run_id, answer_with="approve"):
         self.store, self.staged, self.membrane, self.run_id = store, staged, membrane, run_id
-        self.answer_with, self.approvals, self.ops = answer_with, {}, []
+        self.answer_with, self.approvals, self.ops, self.requests = answer_with, {}, [], []
         self.lock = threading.Lock()
 
     def __call__(self, op, args):
         with self.lock:
             self.ops.append(op)
         if op == "model.generate-json":
+            request = json.loads(args[1])
+            self.requests.append(request.get("request", request))
             return answer(args[0], args[1])
         if op.startswith("skill.membrane."):
             return self.membrane(self.run_id, op.removeprefix("skill.membrane."), json.loads(args[0]))
@@ -190,7 +192,7 @@ def _run(prepared, tmp_path, answer_with="approve", use_defaults=False, matter_b
     membrane = Membrane(serve, tmp_path / "job")
     host = Host(store, staged, membrane, "run-1", answer_with)
     environment = {"MN_BUNDLE_ROOT": str(bundle), "MN_RUN_DIR": str(run_dir), "MN_RUN_ID": "run-1"}
-    configs = {name: _step_config(config, worker) for name, worker in workers.items()}
+    configs = {name: _step_config(config, worker) for name, worker in workers.items() if "wasm_config" in worker}
 
     def step(name, payload, output="result"):
         return invoke_phase(configs[name], payload, environment, service=host, timeout=180, output=output)
@@ -245,6 +247,13 @@ def _run(prepared, tmp_path, answer_with="approve", use_defaults=False, matter_b
         completed = {name: at(plan["output"], path) for name, path in spec["outputs"].items()}
         report_input = steps["write_review_draft"]["implementation"]["step_graph"]["input"]["fields"]["investigation"]
         report = step("write_review_draft", {"investigation": at(completed, report_input["path"])})
+
+        def search(kinds, methods):
+            query = {"text": "TX-104 Harbor Supply", "kinds": kinds, "methods": methods, "k": 50}
+            return membrane("run-1", "retrieve", query)["ok"]["hits"]
+        host.memory = {"text": search(["source_chunk"], ["keyword"]),
+                       "text_graph": search(["source_chunk"], ["entity", "graph"]),
+                       "notes_graph": search(["observation", "decision"], ["entity", "graph"])}
     finally:
         membrane.close()
     return host, store, rounds, plan, report
@@ -254,7 +263,8 @@ def test_compiled_workflow_uses_motifs_and_wasm_workers(prepared):
     manifest, workers, _, _ = prepared
     # Auto-fix adds one SDK advisor: it only chooses retry or abort for a
     # failed step, on the Python host, with no component, skills or grants.
-    advisor = workers.pop("mn_auto_fix_advisor")
+    advisor = workers["mn_auto_fix_advisor"]
+    workers = {name: worker for name, worker in workers.items() if worker is not advisor}
     assert advisor["runner_module"] == "MirrorNeuron.Runner.Native"
     assert not {"wasm_component", "wasm_agent", "wit_skills", "wasm_capabilities"} & set(advisor)
     assert manifest["workflow"]["auto_fix"]["actions"] == ["retry", "abort"]
@@ -267,7 +277,7 @@ def test_compiled_workflow_uses_motifs_and_wasm_workers(prepared):
     assert set(source["required_upstreams"]) == {ref["step_id"] for ref in source["fields"].values()}
     skills = {pin["name"]: pin for pin in manifest["skill_dependencies"] if pin["source"] == "skill"}
     assert set(skills) == {"comparison_evidence_skill", "docs_to_markdown_skill",
-                           "email_archive_skill", "verification_checks_skill"}
+                           "email_archive_skill", "graph_algorithms_skill", "verification_checks_skill"}
     assert all(len(pin["sha256"]) == 64 for pin in skills.values())
     child = manifest["workflow"]["child_workflows"]["investigate_case_evidence"]
     assert child["planner"] == "round_planner" and child["max_rounds"] == 3
@@ -295,9 +305,15 @@ def test_compiled_workflow_uses_motifs_and_wasm_workers(prepared):
         if name != "prepare_case_sources":
             assert not grants & {"skill.source-files.capture-input", "skill.email-archive.read-messages",
                                  "skill.membrane.ingest"}
-        # Only the index builder and the connector draw edges in memory.
+        # Only the connector links evidence in memory. The index builder reads
+        # case text and writes nothing: its graph is an artifact.
         if "skill.membrane.link" in grants:
-            assert name in {"build_case_indexes", "evidence_connector"}
+            assert name == "evidence_connector"
+    assert "skill.membrane.note" not in workers["build_case_indexes"]["wasm_capabilities"]
+    # Core compiles a component for each task, so only the two tasks that
+    # analyse the case graph carry the large graph skill.
+    assert {name for name, worker in workers.items() if "graph_algorithms_skill" in worker["wit_skills"]} == {
+        "build_case_indexes", "evidence_connector"}
 
 
 @pytest.mark.parametrize("use_defaults", [False, True], ids=["sample-setup", "default-hire"])
@@ -317,11 +333,19 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
     assert {"id:TX-104", "name:harbor supply"} <= {n["node_id"] for n in graph["graph_nodes"]}
     dates = [t["date"] for t in graph["timeline"]]
     assert dates == sorted(dates) and {"2025-01-08", "2025-01-09", "2025-01-10"} <= set(dates)
-    assert graph["graph_snapshot"][0]["chronology_links"] >= 3
     # Email correspondents are in the graph, and the approval replies to the request.
     assert any(n["kind"] == "person" for n in graph["graph_nodes"])
-    assert graph["graph_snapshot"][0]["reply_links"] == 1
+    assert graph["graph_snapshot"][0]["replies"] == 1
     assert any(e["relation"] == "replies_to" for e in graph["graph_edges"])
+    # The graph skill analysed it, and the drafter saw its central entities first.
+    analysis = graph["analysis"]
+    assert analysis["source_coverage"] == "complete" and analysis["nodes"] > 6
+    central = [e["id"] for e in analysis["central_entities"]]
+    assert "id:TX-104" in central[:3]
+    drafter = next(r for r in host.requests if r["task"] == "draft_case_questions")
+    assert [e["node_id"] for e in drafter["entities"]] == central
+    # Names in the text join the graph without being listed in the matter.
+    assert "name:elena cruz" in central
     # Two matter issues plus one drafted question: two in round 1, one in round 2,
     # each with collect, counter-check, connect, assess and review tasks.
     assert [len(r["steps"]) for r in rounds] == [10, 5]
@@ -329,10 +353,17 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
     findings = json.loads(store.path("findings.json").read_text())["findings"]
     assert [f["question_id"] for f in findings] == ["Q_AUTH", "Q_LOSS", "Q3"]
     assert all(f["review"] == "accepted" and f["citations_intact"] for f in findings)
-    # The connector found passages through the graph and recorded both sides.
+    # The connector found passages through the case graph and recorded both sides.
     linked = [c for f in findings for c in f["connections"]]
     assert linked and all(c["from_source"].startswith("case:") and c["to_source"].startswith("case:") for c in linked)
     assert any(c["from_source"] != c["to_source"] for c in linked)
+    assert all(c["found_by"] == "case_graph" and c["via"] for c in linked)
+    # Membrane searches case text but relates only what the run found out.
+    assert host.memory["text"] and not host.memory["text_graph"]
+    assert host.memory["notes_graph"]
+    # The question from the second round recalls findings from the first.
+    later = next(r for r in host.requests if r["task"] == "assess_hypothesis" and "ledger" in r["question"])
+    assert {f["question_id"] for f in later["related_findings"]} == {"Q_AUTH", "Q_LOSS"}
     assert "Connected evidence" in store.path("final_report.md").read_text()
     assert "## Chronology" in store.path("final_report.md").read_text()
     for finding in findings:
@@ -345,7 +376,7 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
     sealed = json.loads(store.path(report["path"]).read_text())
     assert sealed["bundle"] == {"missing_optional": []} and sealed["accepted_findings"] == 3
     assert host.ops.count("skill.membrane.ingest") >= 1 and "skill.membrane.assemble" in host.ops
-    assert host.ops.count("skill.membrane.link") >= 2 and host.ops.count("skill.membrane.note") >= 10
+    assert host.ops.count("skill.membrane.link") >= 1 and host.ops.count("skill.membrane.note") >= 10
 
 
 def test_rejected_questions_stop_before_investigation(prepared, tmp_path):

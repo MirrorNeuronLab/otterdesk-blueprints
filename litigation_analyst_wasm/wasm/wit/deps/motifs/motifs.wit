@@ -1,9 +1,0 @@
-package mirror-neuron:motifs@1.0.0;
-
-interface actor-review {
-    decide: func(request-json: string) -> result<string, string>;
-}
-
-interface artifact-bundle {
-    decide: func(request-json: string) -> result<string, string>;
-}

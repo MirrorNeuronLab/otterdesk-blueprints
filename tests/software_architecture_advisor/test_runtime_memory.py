@@ -4,38 +4,72 @@ import json
 from test_catalog_review import run as run  # fixture with immutable admissions
 
 
-def test_file_scan_skips_memory_but_aspect_review_can_recall_notes(run, text_memory_transport):
+def cite(path, field='evidence'):
+    return {field: [{'path': path, 'sha256': 'a'*64, 'start_offset': 0, 'end_offset': 5,
+                     'start_line': 1, 'end_line': 1, 'excerpt': 'body of the cited code'}]}
+
+
+def review(store, aspect, conclusion, *claims, kind='aspect_analysis'):
+    task = f"{kind.removeprefix('aspect_')}-{aspect}"
+    store.finish(task, {'task_id': task, 'kind': kind, 'aspect_id': aspect, 'status': 'completed',
+        'conclusion': conclusion, 'claims': [{'claim_id': f'C{n}', **c} for n, c in enumerate(claims, 1)],
+        'observations': []})
+
+
+def test_a_review_recalls_what_other_aspects_found_in_the_same_files(run, text_memory_transport):
     from native_test_support import planner
-    from domain.catalog_store import CatalogStore
+    from domain.catalog_contract import load_snapshot
     from domain.catalog_knowledge import publish_runtime_notes
+    from domain.catalog_retrieval import recall_reviews
+    from domain.catalog_store import CatalogStore
     ctx, ref = run
     store = CatalogStore(ctx['run_dir'])
-    store.finish('lesson-review',{'task_id':'lesson-review','kind':'source_scan',
-        'status':'completed','conclusion':'Architecture charge boundary: verify external effects',
-        'claims':[],'observations':[]})
-    publish_runtime_notes(store,store.read('catalog/context.json'))
-    files = text_memory_transport.scopes[('test-memory-job','test-runtime-run')]
-    note = store.read('catalog/memory/lesson-review.json')['source_id']
+    review(store, 'AR-02-01', 'Billing owns retries', cite('billing.py'), cite('retry.py'))
+    review(store, 'AR-05-03', 'Changing the client breaks callers', cite('client.py'), cite('billing.py', 'counterevidence_citations'))
+    review(store, 'AR-06-07', 'Logging is noisy', cite('logging.py'))
+    review(store, 'AR-04-02', 'Same aspect, already a prior result', cite('billing.py'))
+    saved = store.read('catalog/context.json')
+    publish_runtime_notes(store, saved)
+    snapshot = load_snapshot(ctx['run_dir'])
+    task = {'task_id': 'challenge-AR-04-02', 'kind': 'aspect_challenge', 'aspect_id': 'AR-04-02'}
+    notes = recall_reviews(store, saved, snapshot, task, 'dependency cycles', ['retry.py', 'billing.py'])
+    found = ' '.join(item['content'] for item in notes['evidence'])
+    assert 'Billing owns retries' in found and 'Changing the client breaks callers' in found
+    assert 'Logging is noisy' not in found and 'Same aspect' not in found
+    assert 'body of the cited code' not in found
+    shared = store.read('catalog/memory-context/challenge-AR-04-02.json')['shared_files']
+    assert list(shared.values()) == [['file:billing.py', 'file:retry.py'], ['file:billing.py']]
+    alone = recall_reviews(store, saved, snapshot, {**task, 'task_id': 'alone'}, 'focus', ['unreviewed.py'])
+    assert alone == {'evidence': [], 'incomplete': False, 'status': 'no_evidence'}
+    # A file scan carries its own packet and recalls nothing.
     result = planner(ctx, {'context': ref, '_child': {'revision': 0}})
-    store = CatalogStore(ctx['run_dir'])
-    task = result['child_plan']['steps'][0]['id']
-    request = store.read(f'catalog/requests/{task}.json')
+    request = store.read(f"catalog/requests/{result['child_plan']['steps'][0]['id']}.json")
     prompt = json.loads(request['prompt'])
     assert 'runtime_memory' not in prompt
-    from domain.catalog_retrieval import retrieve
-    from domain.catalog_contract import load_snapshot
-    context, _ = retrieve(store, store.read('catalog/context.json'), load_snapshot(ctx['run_dir']),
-        {'task_id':'aspect-history','kind':'aspect_analysis'}, {'specs':{}})
-    assert any('verify external effects' in item['content'] and item['content'].startswith('# Architecture')
-               for item in context['runtime_memory']['evidence'])
-    assert 'fixture_witness' not in request['prompt']
-    assert prompt['architecture_graph']['status'] == 'entity_unresolved'
     assert prompt['architecture_graph']['unresolved'] == ['entity_unresolved']
     assert 'memory note cannot replace a graph query' in prompt['instructions']
     # Admission replay is immutable even after a human changes a note.
-    files[note] = 'changed manually'
+    files = text_memory_transport.scopes[('test-memory-job','test-runtime-run')]
+    files[store.read('catalog/memory/analysis-AR-02-01.json')['source_id']] = 'changed manually'
     assert planner(ctx, {'context': ref, '_child': {'revision': 0}}) == result
-    assert store.read(f'catalog/requests/{task}.json') == request
+
+
+def test_only_reviews_enter_the_memory_graph(run, text_memory_transport):
+    """The code's own graph is analysed separately; source text adds no relations."""
+    from domain.catalog_knowledge import file_entity, publish_runtime_notes, review_relations
+    from domain.catalog_store import CatalogStore
+    from text_memory_support import authored_relations
+    ctx, _ = run
+    store = CatalogStore(ctx['run_dir'])
+    review(store, 'AR-02-01', 'Billing owns retries', {**cite('a.py'), **cite('b.py', 'counterevidence_citations')})
+    store.finish('scan-1', {'task_id': 'scan-1', 'kind': 'source_scan', 'status': 'completed',
+                            'conclusion': 'One file', 'claims': [cite('a.py')], 'observations': []})
+    publish_runtime_notes(store, store.read('catalog/context.json'))
+    related = [r for files in text_memory_transport.scopes.values() for text in files.values()
+               for r in authored_relations(text)]
+    assert related == [['aspect:AR-02-01', 'RESTS_ON', 'file:a.py'], ['aspect:AR-02-01', 'DISPUTED_BY', 'file:b.py']]
+    assert review_relations({'aspect_id': 'A', 'claims': [cite(f'{n}.py') for n in range(200)]}).__len__() == 128
+    assert len(file_entity('deep/'*60+'file.py')) < 160
 
 
 def test_graph_queries_run_alongside_notes_and_keep_source_provenance(tmp_path, monkeypatch):
@@ -179,6 +213,9 @@ def test_graph_failure_reuses_frozen_memory_compilation_on_retry(run, text_memor
     snapshot = load_snapshot(ctx['run_dir'])
     task = {'task_id': 'retry-task', 'kind': 'aspect_analysis', 'path': 'payment.py'}
     catalog = {'specs': {}}
+    found = catalog_retrieval.source_context
+    monkeypatch.setattr(catalog_retrieval, 'source_context',
+        lambda *args: (found(*args)[0], [{'id': 'S-payment', 'path': 'payment.py'}]))
     monkeypatch.setattr(catalog_retrieval, 'graph_context', lambda *args: (_ for _ in ()).throw(RuntimeError('graph provider failed')))
     before = sum(c[0] == 'retrieve' for c in text_memory_transport.calls)
     with pytest.raises(RuntimeError, match='graph provider failed'):
@@ -189,7 +226,7 @@ def test_graph_failure_reuses_frozen_memory_compilation_on_retry(run, text_memor
     assert result['runtime_memory'] == cached['packet']
     assert sum(c[0] == 'retrieve' for c in text_memory_transport.calls) == before + 1
     changed = {**snapshot, 'snapshot_id': 'different'}
-    with pytest.raises(ValueError, match='replay context changed'):
+    with pytest.raises(ValueError, match='changed on replay'):
         catalog_retrieval.retrieve(store, saved, changed, task, catalog)
 
 

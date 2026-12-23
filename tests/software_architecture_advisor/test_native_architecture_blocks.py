@@ -220,6 +220,16 @@ def test_payments_sample_agrees_across_review_evidence_history_and_chat(native):
     assert {(r["source"], r["target"]) for r in structural["dependencies"]} == {
         ("payments." + a, "payments." + b) for a, b in pairs
     }
+    # A dependency review sees the most used module with the import lines that prove it.
+    from domain.catalog_contract import load_snapshot
+    from domain.catalog_store import CatalogStore
+    from domain.code_graph import structure_context
+    query, cited = structure_context(CatalogStore(store.run_dir), load_snapshot(store.run_dir),
+                                     {"kind": "aspect_analysis", "aspect_id": "AR-04-02"})
+    row = next(r for r in query["rows"] if r["module"] == "payments.payment_service")
+    assert row["fan_in"] == 3 and query["cycle_groups"] == 0
+    excerpts = {e["id"]: e["excerpt"] for e in cited}
+    assert all("payment_service" in excerpts[i] for i in row["source_evidence_ids"])
     assert store.read_path("data/architecture-score.json")["extractor"] == graph["analysis_version"]
     brief = store.path("reports/code-map.md").read_text()
     for name in ("checkout", "controller", "refunds"):
