@@ -33,7 +33,18 @@ Clone the catalog and its pinned blueprints:
 git clone --recurse-submodules git@github.com:MirrorNeuronLab/otterdesk-blueprints.git
 ```
 
-After pulling an existing checkout, load the commits recorded by the catalog:
+To update an existing `development` checkout and all its submodules:
+
+```bash
+./scripts/git-pull-all.sh
+```
+
+The script pulls the catalog first, then each submodule's latest `development`,
+and clones any submodule that is missing. It only fast-forwards. A repository
+with diverged commits, conflicting local changes or another branch is left as
+it is and listed at the end.
+
+To load the exact commits recorded by the catalog instead, run:
 
 ```bash
 git submodule update --init --recursive
