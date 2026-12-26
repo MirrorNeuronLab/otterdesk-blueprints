@@ -26,11 +26,10 @@ BUILDS = {
     ],
     "litigation_analyst": [
         ("wasm/Cargo.toml", (), "litigation-worker.wasm", "payloads/wasm/litigation-worker.wasm"),
-    ],
-    "litigation_analyst_wasm": [
-        ("wasm/Cargo.toml", (), "litigation-worker.wasm", "payloads/wasm/litigation-worker.wasm"),
         ("wasm/Cargo.toml", ("--features", "case-graph"), "litigation-worker.wasm",
          "payloads/wasm/litigation-graph-worker.wasm"),
+        ("wasm/Cargo.toml", ("--features", "report"), "litigation-worker.wasm",
+         "payloads/wasm/litigation-report-worker.wasm"),
     ],
     "procurement_manager_wasm": [
         ("wasm/Cargo.toml", (), "procurement-worker.wasm", "payloads/wasm/procurement-worker.wasm"),

@@ -1,13 +1,14 @@
 """Run the Wasmtime litigation analyst end to end on the bundled TX-104 example.
 
 Every step and every child-round task runs the prepared components in the
-MirrorNeuron Wasmtime runner. Question drafting and approval run the pinned
-mn-motifs commands; the rounds are the `bounded_child_rounds` motif. Memory calls reach the real Membrane component
-through the mn-sdk host (`membrane-host` example server: native DuckDB, file
+MirrorNeuron Wasmtime runner. Question drafting runs a pinned mn-motifs
+command; the rounds are the `bounded_child_rounds` motif. Memory calls reach the
+real Membrane component through the mn-sdk host (`membrane-host` example server: native DuckDB, file
 store and log). The model is a test stand-in that answers each structured
 request with exact spans of the passages it was shown, so the checks below are
 about the workflow's guarantees, not about model quality.
 """
+import csv
 import json
 import os
 from pathlib import Path
@@ -24,7 +25,7 @@ from wit_workflow_fixture import invoke_phase
 from workspace_paths import companion_workspace
 
 CATALOG = Path(__file__).resolve().parents[1]
-ROOT = CATALOG / "litigation_analyst_wasm"
+ROOT = CATALOG / "litigation_analyst"
 EXAMPLE = ROOT / "examples" / "approval_reversal_case"
 WORKSPACE = companion_workspace(CATALOG)
 INPUTS = "mn_local_inputs"
@@ -34,7 +35,7 @@ SENTINEL = json.loads((EXAMPLE / "expected.json").read_text())["privileged_senti
 MEMBRANE = json.loads((ROOT / "config" / "default.json").read_text())["membrane"]
 INDEXES = ",".join(MEMBRANE["indexes"])
 
-sys.path.insert(0, str(WORKSPACE / "mn-skills/email_archive_skill/src"))
+sys.path[:0] = [str(WORKSPACE / "mn-skills" / name / "src") for name in ("email_archive_skill", "web_report_skill")]
 
 
 @pytest.fixture(scope="module")
@@ -94,41 +95,43 @@ def _first_line(text):
     return text.strip()[:60]
 
 
-def answer(system, prompt):
+def answer(request):
     """The test model: valid answers built from the supplied passages only."""
-    request = json.loads(prompt)
-    request = request.get("request", request)
     task = request.get("task")
     if task == "draft_case_questions":
         return {"questions": [{"question": "Which records show how TX-104 was posted and reversed in the ledger?",
-                               "rationale": "The ledger and reconciliation are in the sources."}]}
+                               "rationale": "The ledger and reconciliation are in the sources.",
+                               "search_terms": ["ledger", "reversal"]}]}
     passages = request.get("passages", [])
     if task in ("evidence_collector", "counterevidence_checker"):
         bearing = "contradicts" if task == "counterevidence_checker" else "supports"
         return {"evidence": [{"item_id": p["item_id"], "quote": _first_line(p["text"]), "bearing": bearing}
                              for p in passages[:3]]}
     if task == "connect_evidence":
-        # Connect the first anchor to every connected passage it shares an entity with.
-        anchor = request["anchors"][0]
-        return {"connections": [{"from_item": anchor["item_id"], "to_item": p["item_id"], "relation": "same_event",
-                                 "from_quote": _first_line(anchor["text"]), "to_quote": _first_line(p["text"])}
+        # Connect each passage to the first anchor it shares an entity with.
+        texts = {a["item_id"]: a["text"] for a in request["anchors"]}
+        return {"connections": [{"from_item": p["ties"][0]["anchor"], "to_item": p["item_id"], "relation": "same_event",
+                                 "from_quote": _first_line(texts[p["ties"][0]["anchor"]]), "to_quote": _first_line(p["text"])}
                                 for p in request["connected"][:2]]}
     if task == "assess_hypothesis":
         cites = [{"item_id": p["item_id"], "quote": _first_line(p["text"])} for p in passages[:2]]
         return {"status": "mixed" if cites else "insufficient",
+                "short_answer": "The records describe TX-104 but not its settlement.",
                 "finding": "The cited records describe the request, approval and ledger entries for TX-104.",
                 "citations": cites,
                 "qualifications": ["The ledger net does not by itself prove external bank settlement."],
-                "gaps": ["Bank statement or external settlement confirmation."]}
+                "gaps": ["Bank statement or external settlement confirmation."],
+                "follow_up_question": "Which reconciliation covers TX-104?" if "authorization" in request["question"] else ""}
     if task == "review_finding":
         return {"decision": "accept", "reasons": ["Each statement is quoted from its passage."]}
     raise ValueError("unexpected model request " + str(task))
 
 
 class Host:
-    def __init__(self, store, staged, membrane, run_id, answer_with="approve"):
+    def __init__(self, store, staged, membrane, run_id, decisions, model):
         self.store, self.staged, self.membrane, self.run_id = store, staged, membrane, run_id
-        self.answer_with, self.approvals, self.ops, self.requests = answer_with, {}, [], []
+        self.decisions, self.model = list(decisions), model
+        self.approvals, self.ops, self.requests, self.input_sizes = {}, [], [], []
         self.lock = threading.Lock()
 
     def __call__(self, op, args):
@@ -136,15 +139,23 @@ class Host:
             self.ops.append(op)
         if op == "model.generate-json":
             request = json.loads(args[1])
-            self.requests.append(request.get("request", request))
-            return answer(args[0], args[1])
+            request = request.get("request", request)
+            self.requests.append(request)
+            self.input_sizes.append(len(args[1].encode()))
+            return self.model(request)
         if op.startswith("skill.membrane."):
             return self.membrane(self.run_id, op.removeprefix("skill.membrane."), json.loads(args[0]))
         if op == "approvals.request":
+            # Core's limits on the request, and one human decision per revision.
             request = json.loads(args[0])
-            record = {"metadata": request, "state": "responded",
-                      "receipt": {"answer": {"option_id": self.answer_with}, "received_at": 2000}}
-            return self.approvals.setdefault(request["request_id"], record)
+            assert len(args[0].encode()) <= 24_000 and set(request) <= {
+                "request_id", "prompt", "summary", "expires_at", "markdown_review", "review_revision"}
+            if request["request_id"] not in self.approvals:
+                option, edit = self.decisions.pop(0)
+                reply = {"option_id": option, **({"text": json.dumps(edit)} if edit else {})}
+                self.approvals[request["request_id"]] = {"metadata": request, "state": "responded",
+                                                         "receipt": {"answer": reply, "received_at": 2000}}
+            return self.approvals[request["request_id"]]
         if op == "approvals.status":
             if args[0] not in self.approvals:
                 raise ValueError("not_found")
@@ -167,7 +178,7 @@ class Host:
         raise ValueError("Unbound test service " + op)
 
 
-def _run(prepared, tmp_path, answer_with="approve", use_defaults=False, matter_bytes=None):
+def _run(prepared, tmp_path, decisions=(("approve", None),), use_defaults=False, matter_bytes=None, extra=None, model=answer):
     from mn_sdk.blueprints import read_blueprint, resolve_config
     manifest, workers, bundle, serve = prepared
     package = read_blueprint(ROOT)
@@ -185,12 +196,15 @@ def _run(prepared, tmp_path, answer_with="approve", use_defaults=False, matter_b
     shutil.copytree(ROOT / payload["input_folder"][2:], staged / "case")
     matter = ROOT / payload["matter_file"][2:]
     (staged / "matter.json").write_bytes(matter.read_bytes() if matter_bytes is None else matter_bytes)
+    for name, data in (extra or {}).items():
+        (staged / "case" / name).parent.mkdir(parents=True, exist_ok=True)
+        (staged / "case" / name).write_bytes(data)
     run_dir = tmp_path / "run"
     run_dir.mkdir(parents=True)
     store = CommittedJsonStore(run_dir)
     assert config["membrane"]["enabled"] is True, "Core refuses Membrane calls for a job without memory"
     membrane = Membrane(serve, tmp_path / "job")
-    host = Host(store, staged, membrane, "run-1", answer_with)
+    host = Host(store, staged, membrane, "run-1", decisions, model)
     environment = {"MN_BUNDLE_ROOT": str(bundle), "MN_RUN_DIR": str(run_dir), "MN_RUN_ID": "run-1"}
     configs = {name: _step_config(config, worker) for name, worker in workers.items() if "wasm_config" in worker}
 
@@ -201,7 +215,7 @@ def _run(prepared, tmp_path, answer_with="approve", use_defaults=False, matter_b
         sources = step("prepare_case_sources", {"input_folder": str(EXAMPLE), "output_folder": str(tmp_path / "out")})
         indexes = step("build_case_indexes", {"previous": sources}, output=None)
         drafted = step("draft_case_questions", {"request": indexes["request"]})
-        approval = step("review_case_questions", {"questions": drafted})
+        approval = step("review_case_questions", {"previous": indexes["result"], "questions": drafted})
         def at(value, path):
             for part in path:
                 value = value[part]
@@ -211,8 +225,7 @@ def _run(prepared, tmp_path, answer_with="approve", use_defaults=False, matter_b
         # The runtime only makes those upstream outputs available to the seeder.
         source = next(n["config"] for n in manifest["agents"]["nodes"]
                       if n["node_id"] == "investigate_case_evidence__start")
-        completed = {"build_case_indexes": indexes, "draft_case_questions": {"result": drafted},
-                     "review_case_questions": {"result": approval}}
+        completed = {"build_case_indexes": indexes, "review_case_questions": {"result": approval}}
         upstream = {step_id: completed[step_id] for step_id in source["required_upstreams"]}
         seed_input = {name: at(upstream[ref["step_id"]], ref["path"])
                       for name, ref in source["fields"].items()}
@@ -271,26 +284,30 @@ def test_compiled_workflow_uses_motifs_and_wasm_workers(prepared):
     assert {w["runner_module"] for w in workers.values()} == {"MirrorNeuron.Runner.Wasmtime"}
     source = next(n["config"] for n in manifest["agents"]["nodes"]
                   if n["node_id"] == "investigate_case_evidence__start")
-    assert set(source["required_upstreams"]) == {
-        "build_case_indexes", "draft_case_questions", "review_case_questions",
-    }
+    # Only the approved list is investigated, so the draft is not an input.
+    assert set(source["required_upstreams"]) == {"build_case_indexes", "review_case_questions"}
     assert set(source["required_upstreams"]) == {ref["step_id"] for ref in source["fields"].values()}
     skills = {pin["name"]: pin for pin in manifest["skill_dependencies"] if pin["source"] == "skill"}
     assert set(skills) == {"comparison_evidence_skill", "docs_to_markdown_skill",
-                           "email_archive_skill", "graph_algorithms_skill", "verification_checks_skill"}
+                           "email_archive_skill", "graph_algorithms_skill", "grounded_output_skill",
+                           "verification_checks_skill", "web_report_skill"}
     assert all(len(pin["sha256"]) == 64 for pin in skills.values())
     child = manifest["workflow"]["child_workflows"]["investigate_case_evidence"]
-    assert child["planner"] == "round_planner" and child["max_rounds"] == 3
+    assert child["planner"] == "round_planner" and child["max_rounds"] == 6
     assert child["inputs"] == {"seed": ["outputs", "investigation", "result"]}
     assert child["outputs"] == {"investigation": []}
     assert set(child["templates"]) == {"round_planner", "evidence_collector", "counterevidence_checker",
                                        "evidence_connector", "hypothesis_assessor", "finding_reviewer"}
-    # The question steps run the pinned mn-motifs commands unchanged, through
-    # the catalog's forwarding command; no blueprint code is linked into them.
-    for name, motif in [("draft_case_questions", "mn_motifs_structured_model_v1"),
-                        ("review_case_questions", "mn_motifs_approval_gate_v1")]:
-        assert workers[name]["wasm_agent"] == "wasm/commands/worker.wasm"
-        assert workers[name]["wit_skills"] == [motif]
+    # A live model needs more than Core's default of 300 seconds for some tasks.
+    assert {t["control"]["timeout_seconds"] for t in child["templates"].values()} == {900}
+    assert {workers[name]["timeout_seconds"] for name in child["templates"]} == {900}
+    # Drafting runs the pinned mn-motifs command unchanged, through the catalog's
+    # forwarding command; no blueprint code is linked into it.
+    assert workers["draft_case_questions"]["wasm_agent"] == "wasm/commands/worker.wasm"
+    assert workers["draft_case_questions"]["wit_skills"] == ["mn_motifs_structured_model_v1"]
+    # Only the question review may ask the supervisor for a decision.
+    assert {name for name, worker in workers.items() if "approvals.request" in worker["wasm_capabilities"]} == {
+        "review_case_questions"}
     # The Rust worker links the shared review and publication motifs.
     assert {"mn_motifs_actor_review_v1", "mn_motifs_artifact_bundle_v1"} <= set(workers["finding_reviewer"]["wit_skills"])
     # Core suspends the guest on the durable approval; the ordinary liveness
@@ -310,8 +327,10 @@ def test_compiled_workflow_uses_motifs_and_wasm_workers(prepared):
         if "skill.membrane.link" in grants:
             assert name == "evidence_connector"
     assert "skill.membrane.note" not in workers["build_case_indexes"]["wasm_capabilities"]
-    # Core compiles a component for each task, so only the two tasks that
-    # analyse the case graph carry the large graph skill.
+    # Core compiles a component for each task, so the large skills are linked
+    # only where they are used.
+    assert {name for name, worker in workers.items() if "grounded_output_skill" in worker["wit_skills"]} == {
+        "write_review_draft"}
     assert {name for name, worker in workers.items() if "graph_algorithms_skill" in worker["wit_skills"]} == {
         "build_case_indexes", "evidence_connector"}
 
@@ -346,18 +365,46 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
     assert [e["node_id"] for e in drafter["entities"]] == central
     # Names in the text join the graph without being listed in the matter.
     assert "name:elena cruz" in central
-    # Two matter issues plus one drafted question: two in round 1, one in round 2,
-    # each with collect, counter-check, connect, assess and review tasks.
-    assert [len(r["steps"]) for r in rounds] == [10, 5]
+    # The drafter sees how each source starts, but nothing of the excluded one.
+    assert {s["source_id"] for s in drafter["sources"] if s["opening"]} == {k for k, v in status.items() if v == "ingested"}
+    assert SENTINEL not in json.dumps(host.requests)
+    # Dates stated in the text join the chronology and say what they rest on.
+    assert {t["basis"] for t in graph["timeline"]} == {"email header", "counsel intake", "date in text"}
+    # Exact totals from the matter's cited events.
+    total, = graph["transactions"]
+    assert (total["approved"], total["posted"], total["net_recorded"]) == ("8000.00", "12500.00", "0.00")
+    assert "The total posted is USD 4,500.00 more than the amount approved." in total["notes"]
+    # The supervisor saw every question, with its reason, before approving.
+    request = host.approvals["litigation-case-questions-1"]["metadata"]
+    shown = json.loads(store.path(request["markdown_review"]["artifact_path"]).read_text())
+    assert [i["id"] for i in shown["items"]] == ["Q_AUTH", "Q_LOSS", "Q3", "add_question"]
+    assert "The ledger and reconciliation are in the sources." in shown["items"][2]["context"]
+    # Two matter issues, then the drafted question and the follow-up that the
+    # first answer raised; each has five tasks.
+    assert [len(r["steps"]) for r in rounds] == [10, 10]
+    counter = next(r for r in host.requests if r["task"] == "counterevidence_checker")
+    assert counter["collected"], "the counter-check argues against the evidence collected first"
+    assert max(host.input_sizes) <= 100_000
     assert stop["reason"] == "every approved question was investigated"
     findings = json.loads(store.path("findings.json").read_text())["findings"]
-    assert [f["question_id"] for f in findings] == ["Q_AUTH", "Q_LOSS", "Q3"]
+    assert [f["question_id"] for f in findings] == ["Q_AUTH", "Q_LOSS", "Q3", "Q_AUTH_F"]
+    assert findings[3]["raised_by"] == "Q_AUTH"
+    # One missing record serves all four questions.
+    record, = json.loads(store.path("findings.json").read_text())["records_to_obtain"]
+    assert record["question_ids"] == ["Q_AUTH", "Q_LOSS", "Q3", "Q_AUTH_F"]
     assert all(f["review"] == "accepted" and f["citations_intact"] for f in findings)
     # The connector found passages through the case graph and recorded both sides.
     linked = [c for f in findings for c in f["connections"]]
     assert linked and all(c["from_source"].startswith("case:") and c["to_source"].startswith("case:") for c in linked)
     assert any(c["from_source"] != c["to_source"] for c in linked)
-    assert all(c["found_by"] == "case_graph" and c["via"] for c in linked)
+    assert all(c["found_by"] == "case_graph" for c in linked)
+    # Each names what its own two passages share, or the thread they are in.
+    texts = {p.name: p.read_text() for p in (EXAMPLE / "inputs").iterdir()}
+    for c in linked:
+        both = [texts[c[end].removeprefix("case:")].replace(",", "").lower() for end in ("from_source", "to_source")]
+        shared = c["via"].removeprefix("USD ").removesuffix(".00").lower()
+        assert c["via"] == "the same message thread" and all(c[e].endswith(".eml") for e in ("from_source", "to_source")) \
+            or all(shared in text for text in both), c
     # Membrane searches case text but relates only what the run found out.
     assert host.memory["text"] and not host.memory["text_graph"]
     assert host.memory["notes_graph"]
@@ -367,26 +414,128 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
     assert "Connected evidence" in store.path("final_report.md").read_text()
     assert "## Chronology" in store.path("final_report.md").read_text()
     for finding in findings:
-        for citation in finding["citations"]:
+        assert finding["evidence_against"] and not finding["unsupported_figures"]
+        for citation in finding["citations"] + finding["evidence_against"]:
             assert citation["source_id"].startswith("case:") and citation["span"]["unit"] == "bytes"
+            # The line numbers point at the quote in the source itself.
+            source = EXAMPLE / "inputs" / citation["source_id"].removeprefix("case:")
+            if source.suffix != ".eml":
+                lines = source.read_text().splitlines()[citation["first_line"] - 1:citation["last_line"]]
+                assert citation["quote"] in "\n".join(lines)
     final = store.path("final_report.md").read_text()
     assert SENTINEL not in final and SENTINEL not in json.dumps(findings)
     assert "case:07_privileged_advice.txt" in final  # listed as excluded, never cited
     assert report["path"] == "wit/review/result.json"
     sealed = json.loads(store.path(report["path"]).read_text())
-    assert sealed["bundle"] == {"missing_optional": []} and sealed["accepted_findings"] == 3
+    assert sealed["bundle"] == {"missing_optional": []} and sealed["accepted_findings"] == 4
+    # Answers come first; Chat's summary has the answers but quotes no source.
+    assert final.index("## Short answers") < final.index("## Records to obtain") < final.index("## Q_AUTH")
+    summary = store.path("run_summary.md").read_text()
+    quotes = {c["quote"] for f in findings for c in f["citations"]}
+    assert findings[0]["short_answer"] in summary and not any(q in summary for q in quotes)
+    page = store.path("web/index.html").read_text()
+    assert findings[0]["short_answer"] in page and SENTINEL not in page
+    assert json.loads(store.path("web_ui.json").read_text())["metadata"]
+    with store.path("evidence_index.csv").open(newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert {r["Bearing"] for r in rows} >= {"relied on", "contradicts"} and quotes <= {r["Quote"] for r in rows}
+    with store.path("chronology.csv").open(newline="") as file:
+        assert len(list(csv.DictReader(file))) == len(graph["timeline"])
     assert host.ops.count("skill.membrane.ingest") >= 1 and "skill.membrane.assemble" in host.ops
     assert host.ops.count("skill.membrane.link") >= 1 and host.ops.count("skill.membrane.note") >= 10
 
 
+def test_an_edited_list_is_investigated_and_weak_answers_do_not_end_the_run(prepared, tmp_path, monkeypatch):
+    import mn_web_report_skill.wit as web
+
+    def unavailable(**_):
+        raise ValueError("no renderer on this node")
+    monkeypatch.setattr(web, "render", unavailable)
+    ledger = (EXAMPLE / "inputs" / "04_accounting_ledger.csv").read_bytes()
+    secret = (EXAMPLE / "inputs" / "07_privileged_advice.txt").read_bytes()
+    extra = {"empty.txt": b"  \n", "copies/ledger.csv": ledger, "copies/advice.txt": secret,
+             "memo.txt": b"PRIVILEGED AND CONFIDENTIAL\nThe memo of 12 January 2025 lists TX-104 for EUR 40 at $1.2 million.\n"}
+
+    def model(request):
+        reply = answer(request)
+        if request["task"] == "review_finding" and "loss" in request["question"] and "previous_finding" not in str(seen):
+            seen.append("previous_finding")
+            return {"decision": "revise", "reasons": ["Say what the reversal entry shows."]}
+        if request["task"] == "assess_hypothesis" and "memo" in request["question"]:
+            # Never an exact quote, however often it is asked.
+            reply["citations"] = [{"item_id": c["item_id"], "quote": "words that no source holds"} for c in reply["citations"]]
+        if request["task"] == "evidence_collector" and reply["evidence"]:
+            # One quote in another case and spacing, one that is not in the passage.
+            reply["evidence"][0]["quote"] = "  ".join(reply["evidence"][0]["quote"].upper().split(" "))
+            reply["evidence"].append({**reply["evidence"][0], "quote": "words that no source holds"})
+        return reply
+
+    seen = []
+    edits = [("revise", {"id": "Q_AUTH", "title": "x", "markdown": "remove"}),
+             ("revise", {"id": "Q3", "title": "x", "markdown": "What does the ledger show for TX-104?"}),
+             ("revise", {"id": "add_question", "title": "x", "markdown": "What does the memo say about TX-104?"}),
+             ("approve", None)]
+    host, store, rounds, stop, report = _run(prepared, tmp_path, decisions=edits, extra=extra, model=model)
+    # Every edit produced a new list, and the approved one was investigated.
+    lists = [json.loads(store.path(f"reviews/case-questions-{n}.json").read_text()) for n in (1, 2, 3, 4)]
+    assert lists[1]["notice"].startswith("Removed Q_AUTH.") and "Possible privilege marking in case:memo.txt" in lists[0]["notice"]
+    approved = json.loads(store.path("case/review_questions.json").read_text())
+    assert approved["approval"]["revisions"] == 4
+    assert [(q["id"], q["origin"]) for q in approved["questions"]] == [("Q_LOSS", "matter"), ("Q3", "drafted"), ("Q4", "supervisor")]
+    # Copies and unreadable files are recorded; a copy of an excluded file is withheld.
+    inventory = json.loads(store.path("case/source_inventory.json").read_text())
+    status = {s["source_id"]: s["status"] for s in inventory["sources"]}
+    assert status["case:empty.txt"] == "no_text" and status["case:copies/advice.txt"] == "excluded"
+    assert [status["case:04_accounting_ledger.csv"], status["case:copies/ledger.csv"]].count("duplicate") == 1
+    graph = json.loads(store.path("case/case_graph.json").read_text())
+    labels = {n["label"] for n in graph["graph_nodes"]}
+    assert "EUR 40.00" in labels and "USD 1.00" not in labels
+    assert graph["graph_snapshot"][0]["financial_events"] == 5, "an event cited to a copy still finds its passage"
+    drafter = next(r for r in host.requests if r["task"] == "draft_case_questions")
+    memo = next(s for s in drafter["sources"] if s["source_id"] == "case:memo.txt")
+    assert "opening" not in memo and memo["privilege_marking"]
+    # The refused finding was tried again with the reviewer's reason.
+    assert [len(r["steps"]) for r in rounds] == [10, 10]
+    again = next(r for r in host.requests if r.get("reviewer_objections") and r["task"] == "assess_hypothesis")
+    assert again["previous_finding"] and again["reviewer_objections"] == ["Say what the reversal entry shows."]
+    findings = {f["question_id"]: f for f in json.loads(store.path("findings.json").read_text())["findings"]}
+    assert findings["Q_LOSS"]["attempt"] == 2 and findings["Q_LOSS"]["review"] == "accepted"
+    assert findings["Q_LOSS"]["earlier_attempts"][0]["objections"] == ["Say what the reversal entry shows."]
+    # An answer that cannot be quoted is withheld and the question stays open.
+    assert findings["Q4"]["status"] == "insufficient" and "withheld" in findings["Q4"]["finding"]
+    passages = "\n".join(p.read_text() for p in (EXAMPLE / "inputs").iterdir())
+    assert all(e["quote"] != "words that no source holds" for f in findings.values() for e in f["evidence"])
+    assert any(e["quote"] in passages for e in findings["Q3"]["evidence"])
+    final = store.path("final_report.md").read_text()
+    assert SENTINEL not in final and SENTINEL not in json.dumps(host.requests)
+    assert "case:empty.txt" in final and "Same file as" in final and "Possible privilege marking" in final
+    # The page is optional: without a renderer the report is still published.
+    sealed = json.loads(store.path(report["path"]).read_text())
+    assert sealed["bundle"]["missing_optional"] == ["web/index.html", "web_ui.json"]
+    assert "no renderer on this node" in sealed["publication_warnings"][0]["message"]
+
+
+def test_a_misspelled_exclusion_stops_before_any_file_is_read(prepared, tmp_path):
+    matter = json.loads((EXAMPLE / "matter.json").read_text())
+    matter["exclusions"][0]["source_id"] = "case:07_privileged_advise.txt"
+    with pytest.raises(RuntimeError, match="not in the case folder"):
+        _run(prepared, tmp_path, matter_bytes=json.dumps(matter).encode())
+
+
 def test_rejected_questions_stop_before_investigation(prepared, tmp_path):
     with pytest.raises(RuntimeError, match="Approval was not granted"):
-        _run(prepared, tmp_path, answer_with="reject")
+        _run(prepared, tmp_path, decisions=[("reject", None)])
 
 
 def test_duplicate_matter_fields_fail_before_source_ingestion(prepared, tmp_path):
     with pytest.raises(RuntimeError, match="duplicate JSON key"):
         _run(prepared, tmp_path, matter_bytes=b'{"exclusions":[],"exclusions":[]}')
+
+
+def test_chat_guidance_belongs_to_this_package():
+    # The desktop ignores a conversation profile written for another package.
+    profile = json.loads((ROOT / "payloads/prompts/conversation.json").read_text())
+    assert profile["blueprintId"] == json.loads((ROOT / "manifest.json").read_text())["id"]
 
 
 def test_default_hire_passes_validation_and_real_setup_requires_a_folder():
