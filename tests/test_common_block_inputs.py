@@ -12,7 +12,7 @@ from mn_sdk.common.committed_artifacts import CommittedJsonStore
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads((ROOT / "index.json").read_text())
-NON_CATALOG = ["gtm_planner", "gtm_executor"]
+NON_CATALOG = ["gtm_advisor"]
 
 
 @pytest.mark.parametrize("blueprint_id", [*CATALOG, *NON_CATALOG])

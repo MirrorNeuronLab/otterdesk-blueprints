@@ -1,0 +1,30 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/workflow.schema.json",
+  "workflow_id": "gtm_advisor_v1",
+  "mode": "static_dag",
+  "execution": {
+    "strategy": "serial",
+    "max_parallel_steps": 1
+  },
+  "dynamic": {
+    "enabled": false
+  },
+  "steps": [
+    {
+      "id": "run_gtm_advisor",
+      "kind": "source",
+      "label": "Run GTM advisor",
+      "goal": "Finds and qualifies accounts, finds verified contacts, drafts outreach for your approval and watches for new signals.",
+      "needs": [],
+      "run": {
+        "definition": "steps.run_gtm_advisor"
+      },
+      "control": {
+        "timeout_seconds": 31536000,
+        "retry": {
+          "max_attempts": 1
+        }
+      }
+    }
+  ]
+}

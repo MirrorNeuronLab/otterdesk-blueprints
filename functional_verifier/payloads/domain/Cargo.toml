@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-mn-sdk-verification = "=0.1.5"
+mn-sdk-verification = "=0.1.8"
 
 [[bin]]
 name = "verifier-phases"

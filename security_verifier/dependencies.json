@@ -73,7 +73,7 @@
       "name": "mn_sdk_workflow_blocks",
       "version": "1.0.0",
       "path": "wasm/packages/workflow-blocks.wasm",
-      "sha256": "9834a905f32651335cf5f0df55b8f5b73252245ca2a10122bbcd1fb915d2a7e0"
+      "sha256": "a5f1f59a8b620532886dfd851cf690299ed8f3a7a0ba12f1586d16ebd8dd13a4"
     }
   ],
   "motifs": [

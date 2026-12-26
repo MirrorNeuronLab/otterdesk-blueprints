@@ -1,0 +1,19 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/extensions/product.schema.json",
+  "category": "Business",
+  "overview": "Finds and qualifies accounts, finds verified contacts, drafts outreach for your approval and watches for new signals.",
+  "product": {
+    "agent_role": "GTM advisor",
+    "business_goal": "Find qualified accounts, reach the right people with approved email, and notice when timing changes.",
+    "input": "A request in ordinary language, a product brief and an optional list of companies or people.",
+    "output": "Scored accounts with evidence, verified contacts, reviewed emails, a spend record and a web report.",
+    "benefit": "Your lists, contacts, drafts and decisions stay on your own computers."
+  },
+  "runtime_features": [
+    "Local model decisions",
+    "Air-gapped worker",
+    "Budgeted lookups",
+    "Human-reviewed email",
+    "Mock data provider"
+  ]
+}

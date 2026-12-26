@@ -1,0 +1,87 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/execution.schema.json",
+  "type": "service",
+  "mode": "compiled",
+  "job_name": "gtm-advisor",
+  "service": {
+    "enabled": true,
+    "run_until": "manual_stop",
+    "manual_close": "Pause or stop this co-worker in OtterDesk."
+  },
+  "requirements": {
+    "cpu": {
+      "min_cores": 1
+    },
+    "memory": {
+      "min_gb": 2
+    },
+    "disk": {
+      "min_gb": 1
+    }
+  },
+  "agents": {
+    "registry": {
+      "gtm_operator": {
+        "handler": "agents.gtm_operator",
+        "role": "GTM advisor"
+      }
+    }
+  },
+  "defaults": {
+    "worker": {
+      "uses": "mn-motifs.worker_python_native@1",
+      "with": {
+        "stereotype": [
+          "internal_write_worker"
+        ],
+        "upload_paths": [
+          {
+            "source": "domain",
+            "target": "domain"
+          },
+          {
+            "source": "agents",
+            "target": "agents"
+          },
+          {
+            "source": "prompts",
+            "target": "prompts"
+          }
+        ],
+        "upload_path": "runtime",
+        "upload_as": "runtime",
+        "python_executable": "python3.12",
+        "workdir": "/sandbox/job/runtime"
+      }
+    }
+  },
+  "workers": {
+    "groups": [
+      {
+        "steps": [
+          "run_gtm_advisor"
+        ],
+        "uses": "mn-motifs.worker_python_native@1",
+        "with": {
+          "stereotype": [
+            "internal_write_worker"
+          ],
+          "side_effect": "external",
+          "timeout_seconds": 31536000,
+          "wasm_agent": "wasm/policy.wasm",
+          "motifs": [
+            "mn-motifs.supervised_service@1"
+          ],
+          "policy": {
+            "network": {
+              "services": [
+                "core",
+                "models"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

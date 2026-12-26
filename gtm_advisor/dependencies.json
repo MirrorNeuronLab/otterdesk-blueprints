@@ -1,0 +1,45 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/dependencies.schema.json",
+  "skills": [
+    {
+      "type": "pip",
+      "source": "gar",
+      "name": "mirrorneuron-mock-connector-skill",
+      "version": ">=2.0.3,<3",
+      "air-gapped": true
+    },
+    {
+      "type": "pip",
+      "source": "gar",
+      "name": "mirrorneuron-grounded-output-skill",
+      "version": ">=2.0.3.dev11,<3"
+    },
+    {
+      "type": "pip",
+      "source": "gar",
+      "name": "mirrorneuron-web-report-skill",
+      "version": ">=1.4.1.dev14,<3"
+    }
+  ],
+  "packages": [
+    {
+      "type": "pip",
+      "source": "gar",
+      "name": "mn-sdk",
+      "version": ">=0.1.5",
+      "extras": [
+        "job-response",
+        "mcp",
+        "rag",
+        "wasm",
+        "web-ui"
+      ]
+    }
+  ],
+  "motifs": [
+    {
+      "uses": "mn-motifs.supervised_service@1",
+      "sha256": "c32692dd9ba41af5ce982310bd05b4f78a983d08465ed13ef77bfc7b35956d8f"
+    }
+  ]
+}

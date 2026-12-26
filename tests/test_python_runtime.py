@@ -6,7 +6,7 @@ from mn_sdk.blueprints import compile_blueprint, read_blueprint, resolve_config
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-BLUEPRINTS = [*json.loads((ROOT / "index.json").read_text()), "gtm_planner", "gtm_executor"]
+BLUEPRINTS = [*json.loads((ROOT / "index.json").read_text()), "gtm_advisor"]
 
 
 @pytest.mark.parametrize("blueprint", BLUEPRINTS)

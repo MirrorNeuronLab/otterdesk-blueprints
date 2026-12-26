@@ -75,6 +75,6 @@ mn-sdk compile ./vc_assistant
 
 Plan runs `prepare_case_sources` → `build_case_indexes` → `scope_case_review` → `draft_case_questions` → `review_case_questions`. A Core input receipt binds the supervisor's edited questions. Execute runs `investigate_case_evidence` → `write_review_draft`. Each question fans out to collection and an independent counter-search. The assessor follows collection. The reviewer joins both branches, and a round summary joins all question reviews. A later round can open a linked follow-up and send a nonblocking Chat notice.
 
-## Marketing services
+## GTM advisor (`gtm_advisor`)
 
-`gtm_planner` and `gtm_executor` each run one supervised service step until manual stop. Their read-only MCP exchanges carry reviewed briefs and aggregate results across Jobs; Core interactions remain the sole approval authority. No inter-co-worker communication is encoded as a workflow step edge.
+One supervised service step runs until manual stop. Each cycle reads replies, checks the plan, prospects within the budget, drafts emails, asks for review and sends approved emails. Core interactions remain the sole approval authority.

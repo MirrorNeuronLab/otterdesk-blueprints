@@ -75,7 +75,7 @@ copied into input artifacts.
 | CT Reader | Medical-research input limits and report qualifications |
 | DeepStream Hotel Tracker, Web Lab Operator | Scene assets, thresholds and operator commands |
 | Drug Discovery | Candidate, screening and evidence rules |
-| GTM Planner, GTM Executor | Campaign approval, recipient suppression, send receipts and uncertain sends |
+| GTM Advisor | Plan limits, account score, spending limit, email review, suppression, send receipts and uncertain sends |
 | LiDAR Scene Builder | Scan limits, scene layout and preview |
 | Litigation Analyst | Citation checks, legal scope and archive links |
 | Mac Security Investigator | Review signals, host epochs and evidence history |
@@ -96,7 +96,7 @@ review qualifications, reports, model selection, safety limits and external-effe
 authorization also remain in their owning blueprints.
 
 The shared-contract tests exercise default input resolution and immutable storage for
-every indexed package and both GTM packages, and reject per-blueprint runtime-path helpers and direct
+every indexed package and the GTM advisor, and reject per-blueprint runtime-path helpers and direct
 `inputs.json` commits. SDK tests cover aliases, overrides, malformed paths,
 symlink boundaries, cancellation, nested tampering, publication replay and
 delivery recovery. Existing blueprint tests continue to verify domain outcomes.

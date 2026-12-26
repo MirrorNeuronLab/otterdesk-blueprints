@@ -15,10 +15,9 @@ The local checkout contains 23 indexed blueprints. `index.json` is the catalog i
 | Procurement manager (Wasmtime) | All seven workers run the Rust procurement command with immutable case assessment and in-app review receipts. | The host supplies native model, document, public research and report services. |
 | Mac security investigator (Wasmtime) | All four workers run the Rust capture, temporal reconciliation, investigation and report command. | The submitting Mac supplies its admitted unified-log connection and native temporal-graph and report providers. |
 | Software architecture advisor | A WIT export scores the captured structural facts and revision history. | Five Python workers use Docker or Native runner. One reviewer runs in OpenShell. The workflow retains the repository, graph, embedding and admitted read-only review services. |
-| GTM planner (local package) | The campaign brief validator runs in Wasm on each proposal. | Two Native workers provide the persistent service and collaboration endpoint. Research and the selected model require their configured services. |
-| GTM executor (local package) | The checked subject, plain text and escaped HTML for each draft are produced in Wasm. | Two Native workers retain inbox handling, approval, suppression and durable delivery receipts. Live delivery requires the configured account. |
+| GTM advisor (local package) | The plan check, account score and email layout run in Wasm. | One air-gapped Native worker calls the selected model and keeps local state. Its connector is an offline mock. |
 
-The Mac investigator and both GTM packages have no Docker workers by default. The Python VC assistant, procurement manager and software architecture advisor also support Docker-free Python worker placement. From the root of a prepared blueprint checkout, select the local package and its driver with the updated SDK.
+The Mac investigator and the GTM advisor have no Docker workers by default. The Python VC assistant, procurement manager and software architecture advisor also support Docker-free Python worker placement. From the root of a prepared blueprint checkout, select the local package and its driver with the updated SDK.
 
 ```sh
 mn blueprint run ./vc_assistant_docker --set skill_runtime.driver=native
@@ -69,7 +68,7 @@ The catalog binary tests check all 37 pins. They compare a real operation from e
 
 The six blueprint libraries also passed 14 comparisons against the original Python results in standalone Wasmtime, native Python, Docker and OpenShell. All eight packages passed archive export, reopening, recompilation and component staging with matching fingerprints. Separate workflow tests exercised a procurement case and the Mac evidence history through their actual Wasmtime commands, including a downstream Python read and replay. These are stage and interface checks. A production run of a whole blueprint additionally requires the services in its row.
 
-The submission SDK prepared both placements for all 47 switchable Python workers. Core's Native runner executed the staged policies for VC assistant, litigation analyst, software architecture advisor and both GTM packages. Offline workflow fixtures for VC screening and procurement approval passed with each placement.
+The submission SDK prepared both placements for all 47 switchable Python workers. Core's Native runner executed the staged policies for VC assistant, litigation analyst, software architecture advisor and the two former GTM packages. Offline workflow fixtures for VC screening and procurement approval passed with each placement.
 
 An offline pip installation of the built SDK, its Wasm extra and the Resend skill
 also passed in clean macOS, Docker and OpenShell environments. A direct Python

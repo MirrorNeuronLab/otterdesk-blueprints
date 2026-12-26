@@ -6,6 +6,7 @@ import pytest
 
 from block_workflow_fixture import run_sample
 from mn_sdk.blueprints import read_blueprint
+from mn_sdk.storage.published import published_output_items
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "software_verifier_suite/examples/dispatch_review/comparison"
@@ -108,7 +109,8 @@ def test_a_model_outage_leaves_one_rule_unknown_and_still_checks_the_next(tmp_pa
     report, folder = review(source, tmp_path, reviewer(investigate, rules))
     assert [r["status"] for r in report["results"]] == ["unknown", "pass"]
     assert report["results"][0]["reason"] == "model_unavailable" and "change" not in report["results"][0]
-    assert calls == [True] * 3 + [False] * 2
+    # The outage is set aside, the next rule gets its turn, and the first is tried once more at the end.
+    assert calls == [True] * 3 + [False] + [True] * 3
     assert "The model was unavailable" in (folder / "web/index.html").read_text()
 
 
@@ -189,3 +191,155 @@ def test_schema_timing_alone_is_not_reliability_evidence(tmp_path):
                         runs_root=tmp_path)["final_artifact"]
     assert report["verdict"] == "BLOCKED" and "does not exercise it" in report["blockers"][0]
     assert "not this program" in report["checks"][0]["reason"]
+
+
+def answering(investigate, rules, run, edits=()):
+    """A supervisor who sends each edit in turn, then approves. Every shown document is kept."""
+    base, edits, shown = reviewer(investigate, rules), list(edits), []
+
+    def service(op, args):
+        reply = base(op, args)
+        if op == "approvals.request":
+            request = json.loads(args[0])
+            shown.append(json.loads((run / request["markdown_review"]["artifact_path"]).read_text()))
+            if edits:
+                statement, text = edits.pop(0)
+                rule, = [i for i in shown[-1]["items"] if i["markdown"] == statement]
+                reply["receipt"] = {"answer": {"option_id": "revise", "text": json.dumps(
+                    {"id": rule["id"], "title": rule["title"], "markdown": text})}}
+        return reply
+
+    return service, shown
+
+
+def read_then_pass(packet):
+    if not packet["evidence_ids"]:
+        return {"decision": {"action": "read", "path": "queue.py", "start_line": 1, "end_line": 3}}
+    return decision("pass", packet["evidence_ids"], "supported")
+
+
+GUARDED = "def add(queue, request):\n    if request not in queue:\n        queue.append(request)\n"
+
+
+def test_custom_rules_replace_the_documents_and_keep_their_id(tmp_path):
+    source, custom = tmp_path / "source", tmp_path / "custom"
+    source.mkdir(), custom.mkdir()
+    (source / "SPEC.md").write_text("The document rule holds.\n")
+    (source / "queue.py").write_text(GUARDED)
+    (custom / "team.md").write_text("# Team rules\n\n## RETRY-1 — One queue entry\n\nA retry must add one entry.\n")
+
+    def service(op, args):
+        assert op != "model.generate-json" or "numbered_lines" not in json.loads(args[1]), "a document was read"
+        return checked(op, args)
+
+    checked = reviewer(read_then_pass, [])
+    values = {"input_folder": str(source), "rules_folder": str(custom)}
+    outcome = run_sample("software_verifier_suite", inputs=values, runs_root=tmp_path, run_id="review",
+                         config={"inputs": {"payload": values}, "review": {"rules_mode": "replace"}}, wit_service=service)
+    result, = outcome["final_artifact"]["results"]
+    assert (result["rule_id"], result["status"]) == ("RETRY-1", "pass")
+    folder = tmp_path / "review"
+    assert "## RETRY-1 — One queue entry" in (folder / "approved-rules.md").read_text()
+
+    # The exported rules are a valid custom rules folder for the next review.
+    again = tmp_path / "again"
+    again.mkdir()
+    (again / "approved-rules.md").write_text((folder / "approved-rules.md").read_text())
+    values["rules_folder"] = str(again)
+    outcome = run_sample("software_verifier_suite", inputs=values, runs_root=tmp_path, run_id="second",
+                         config={"inputs": {"payload": values}, "review": {"rules_mode": "replace"}}, wit_service=service)
+    assert [r["rule_id"] for r in outcome["final_artifact"]["results"]] == ["RETRY-1"]
+
+
+def test_a_saved_explanation_preference_is_not_a_rule(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "SPEC.md").write_text("The first rule holds.\n")
+    (source / "queue.py").write_text(GUARDED)
+    values = {"input_folder": str(source), "supervisor_instructions": [
+        {"kind": "communication", "text": "Keep the reasons short."}, "A retry must add one entry."]}
+    outcome = run_sample("software_verifier_suite", inputs=values, runs_root=tmp_path, run_id="review",
+                         config={"inputs": {"payload": values}},
+                         wit_service=reviewer(read_then_pass, ["The first rule holds."]))
+    rules = json.loads((tmp_path / "review/rules.json").read_text())["rules"]
+    assert {r["statement"] for r in rules} == {"The first rule holds.", "A retry must add one entry."}
+    assert len(outcome["final_artifact"]["results"]) == 2
+
+
+def test_the_supervisor_can_leave_a_rule_out_and_bring_one_back(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    rules = ["The first rule holds.", "The second rule holds."]
+    (source / "SPEC.md").write_text("\n".join(rules) + "\n")
+    (source / "queue.py").write_text(GUARDED)
+    checked = []
+
+    def investigate(packet):
+        checked.append(packet["rule"]["statement"])
+        return read_then_pass(packet)
+
+    service, shown = answering(investigate, rules, tmp_path / "review", [
+        (rules[0], "Skip: covered by another team"), (rules[1], "Skip: old"), (rules[1], rules[1])])
+    report, folder = review(source, tmp_path, service)
+    assert set(checked) == {rules[1]} and len(shown) == 4
+    assert [r["statement"] for r in report["coverage"]["left_out"]] == [rules[0]]
+    assert report["coverage"]["left_out"][0]["left_out_reason"] == "covered by another team"
+    assert "covered by another team" in (folder / "report.md").read_text()
+
+
+def test_the_page_carries_the_cited_source_and_the_handoff_files(tmp_path):
+    rule = "A retried dispatch request must create exactly one queue entry."
+
+    def investigate(packet):
+        # The capture is small, so the model gets all of it with the rule and needs no request to read it.
+        assert packet["complete_capture"] and not packet["history"]
+        assert "SPEC.md" in {f["path"] for f in packet["opening_files"] if not f["id"]}
+        code, = [f for f in packet["opening_files"] if f["path"] == "dispatch.py"]
+        assert code["id"] in packet["evidence_ids"]
+        return decision("pass", [code["id"]], "supported") if "if request not in queue" in code["text"] else decision(
+            "fail", [code["id"]], "contradicted", "A repeated request is appended again.")
+
+    report, folder = review(SAMPLE, tmp_path, reviewer(investigate, [rule]), spec_paths="*.md")
+    assert report["verdict"] == "FAIL"
+    page = (folder / "web/index.html").read_text()
+    assert 'data-excerpt="' in page and "queue.append(request)" in page and "Copy fix brief" in page
+    summary, brief = (folder / "review-summary.md").read_text(), (folder / "fix-brief.md").read_text()
+    for text in (summary, brief):
+        assert rule in text and "dispatch.py" in text
+    assert "Queue the same request twice" in brief
+    published = {output["path"] for output in published_output_items(folder)}
+    assert {"report.md", "review-summary.md", "fix-brief.md", "approved-rules.md"} <= published
+
+
+def test_a_review_without_a_problem_publishes_no_fix_brief(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "SPEC.md").write_text("The first rule holds.\n")
+    (source / "queue.py").write_text(GUARDED)
+    _, folder = review(source, tmp_path, reviewer(read_then_pass, ["The first rule holds."]))
+    assert (folder / "review-summary.md").is_file() and not (folder / "fix-brief.md").exists()
+    assert "Copy fix brief" not in (folder / "web/index.html").read_text()
+
+
+def test_the_suite_reads_the_rules_that_the_architecture_advisor_exports(tmp_path):
+    from importlib.util import module_from_spec, spec_from_file_location
+    spec = spec_from_file_location("advisor_rules", ROOT / "software_architecture_advisor/payloads/domain/verification_rules.py")
+    advisor = module_from_spec(spec)
+    spec.loader.exec_module(advisor)
+    source, custom = tmp_path / "source", tmp_path / "custom"
+    source.mkdir(), custom.mkdir()
+    (source / "queue.py").write_text(GUARDED)
+    (custom / "rules.md").write_text(advisor.markdown([{"id": "W-0123456789abcdef", "goal": "Keep one entry per request",
+        "files": ["queue.py"], "acceptance": "A retry must add one entry.", "constraints": "Callers must not change."}], "s1"))
+    values = {"input_folder": str(source), "rules_folder": str(custom)}
+
+    def reject(op, args):
+        assert op == "approvals.request", op
+        return {"metadata": json.loads(args[0]), "state": "answered", "receipt": {"answer": {"option_id": "reject"}}}
+
+    with pytest.raises(RuntimeError, match="supervisor rejected"):
+        run_sample("software_verifier_suite", inputs=values, runs_root=tmp_path, run_id="review", wit_service=reject,
+                   config={"inputs": {"payload": values}, "review": {"rules_mode": "replace"}})
+    rules = json.loads((tmp_path / "review/rules.json").read_text())["rules"]
+    assert {r["id"]: r["statement"] for r in rules} == {
+        "W-0123456789abcdef-done": "A retry must add one entry.", "W-0123456789abcdef-keep": "Callers must not change."}

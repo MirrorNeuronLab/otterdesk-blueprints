@@ -52,7 +52,7 @@ def test_activity_compilation_has_no_hidden_phase_block_or_runner_deadlines():
     assert all(node["config"]["agent_beacon_required"] for node in workers)
 
 
-@pytest.mark.parametrize("name", ["software_verifier_suite", *VERIFIERS, "gtm_planner", "gtm_executor"])
+@pytest.mark.parametrize("name", ["software_verifier_suite", *VERIFIERS])
 def test_mailbox_is_in_compiled_stable_job(name):
     package = read_blueprint(ROOT / name)
     mcp = compile_blueprint(package).manifest["mcp"]

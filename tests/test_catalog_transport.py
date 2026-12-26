@@ -17,7 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads((ROOT / "index.json").read_text())
 PACKAGES = sorted(path.parent.name for path in ROOT.glob("*/manifest.json"))
-UNPUBLISHED = {"gtm_executor", "gtm_planner", "personal_writing_style_imitation"}
+UNPUBLISHED = {"gtm_advisor", "personal_writing_style_imitation"}
 
 
 def _sdk(command, path):

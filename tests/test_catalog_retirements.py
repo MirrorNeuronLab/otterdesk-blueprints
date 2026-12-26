@@ -10,7 +10,7 @@ from mn_sdk.blueprints import read_catalog
 
 RETIRED = (
     "legal_assistant", "purchasing_manager", "gtm_assistant", "gtm_ai_workflow",
-    "bibblio_profitability_workforce", "bibblio_gtm_coworker",
+    "gtm_planner", "gtm_executor", "bibblio_profitability_workforce", "bibblio_gtm_coworker",
     "bibblio_finance_coworker", "bibblio_learning_safety_coworker",
     "bibblio_content_studio_coworker", "bibblio_parent_lifecycle_coworker",
 )
@@ -24,11 +24,10 @@ def test_retired_products_have_no_catalog_entry_or_executable_package(blueprint_
     assert not (support.ROOT / blueprint_id).exists()
 
 
-@pytest.mark.parametrize("blueprint_id", ["gtm_planner", "gtm_executor"])
-def test_local_marketing_packages_remain_unpublished(blueprint_id):
+def test_the_gtm_advisor_remains_unpublished():
     inventory = json.loads((support.ROOT / "index.json").read_text())
-    assert blueprint_id not in inventory
-    assert (support.ROOT / blueprint_id / "manifest.json").is_file()
+    assert "gtm_advisor" not in inventory
+    assert (support.ROOT / "gtm_advisor/manifest.json").is_file()
 
 
 def test_test_subject_resolution_never_borrows_a_sibling_product(monkeypatch, tmp_path):

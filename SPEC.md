@@ -231,16 +231,6 @@ skill source automatically. The same declaration works in both modes; source
 paths are prepared by the SDK rather than authored in dependency records.
 Each blueprint activates only its declared SDK capability closure.
 
-## Declared communication groups
-
-`gtm_planner` and `gtm_executor` declare `mn.collaboration.group.v1` with capacity
-five and structured stable-Job peers. Catalog compatibility is explicit; other
-scalar-peer declarations stay limited to two. Group consumers require matching
-SDK, MCP, and collaboration package releases with the group contract before the
-updated catalog is distributed. Existing configured pairs are read through their
-declared legacy scalar field until an explicit board change upgrades them.
-Human approval and private data boundaries are unchanged.
-
 ## Runtime activity
 
 Use `mn_sdk.report_activity(message, kind="action", level="info",
@@ -302,8 +292,8 @@ owns authentication, endpoint identity, and owner routing.
 This is a coordinated replacement with no public compatibility aliases.
 `get_latest_run` is replaced by `get_run_status`; `free_play` is renamed
 `start_free_play`. Configuration, scheduling, approvals, retries, and destructive
-data management retain their existing APIs. GTM peer collaboration retains its
-separate read-only capability and gains no lifecycle authority.
+data management retain their existing APIs. Peer collaboration retains
+its separate read-only capability and gains no lifecycle authority.
 
 ## MCP Skills
 

@@ -22,14 +22,6 @@
 	path = general_computer_use
 	url = https://github.com/MirrorNeuronLab/mn-blueprint-general_assistant.git
 	branch = main
-[submodule "gtm_executor"]
-	path = gtm_executor
-	url = https://github.com/MirrorNeuronLab/mn-blueprint-gtm_executor.git
-	branch = main
-[submodule "gtm_planner"]
-	path = gtm_planner
-	url = https://github.com/MirrorNeuronLab/mn-blueprint-gtm_planner.git
-	branch = main
 [submodule "litigation_analyst"]
 	path = litigation_analyst
 	url = https://github.com/MirrorNeuronLab/mn-blueprint-litigation_analyst.git

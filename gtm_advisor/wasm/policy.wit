@@ -1,0 +1,10 @@
+package mirror-neuron:blueprints@1.0.0;
+
+/// Rules that the model cannot change: plan limits, account score and email layout.
+interface gtm-policy {
+    check-plan: func(arguments-json: string) -> result<string, string>;
+    score-account: func(arguments-json: string) -> result<string, string>;
+    render-email: func(arguments-json: string) -> result<string, string>;
+}
+
+world blueprint-policy { export gtm-policy; }

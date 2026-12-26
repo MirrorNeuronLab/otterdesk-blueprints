@@ -1,0 +1,240 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/extensions/ui.schema.json",
+  "web_ui": {
+    "enabled": true,
+    "adapter": "static_html",
+    "kind": "output",
+    "title": "GTM report",
+    "description": "Scored accounts with evidence, people, signals, competitors, spend and pending reviews."
+  },
+  "starter_questions": [
+    "Can I try it with the sample product?",
+    "What do I approve before an email is sent?",
+    "Which data leaves my computer?"
+  ],
+  "init_config_review": {
+    "required": true,
+    "fields": [
+      {
+        "path": "inputs.payload.request",
+        "label": "Request",
+        "type": "textarea",
+        "required": true,
+        "description": "Say who to find, how many, and whether to contact them."
+      },
+      {
+        "path": "inputs.payload.company_name",
+        "label": "Company name",
+        "type": "text",
+        "required": true
+      },
+      {
+        "path": "inputs.payload.product_brief",
+        "label": "Product brief",
+        "type": "local_path",
+        "required": true,
+        "path_kind": "file",
+        "description": "A Markdown or text file. Emails use only facts from it."
+      },
+      {
+        "path": "inputs.payload.sender_name",
+        "label": "Sender name",
+        "type": "text",
+        "required": true
+      },
+      {
+        "path": "inputs.payload.sender_email",
+        "label": "Sender email",
+        "type": "text",
+        "required": true
+      },
+      {
+        "path": "inputs.payload.website_url",
+        "label": "Website",
+        "type": "text",
+        "required": false
+      },
+      {
+        "path": "inputs.payload.mailing_address",
+        "label": "Postal address",
+        "type": "text",
+        "required": false,
+        "description": "Shown under each email. Many countries require it in marketing email."
+      },
+      {
+        "path": "inputs.payload.leads_file",
+        "label": "Your list (CSV)",
+        "type": "local_path",
+        "required": false,
+        "path_kind": "file",
+        "description": "Companies or people to enrich. Needs a domain, website or email column."
+      },
+      {
+        "path": "inputs.payload.example_customers",
+        "label": "Example customers",
+        "type": "textarea",
+        "required": false,
+        "description": "Website domains, separated by commas."
+      },
+      {
+        "path": "inputs.payload.competitors",
+        "label": "Competitors to watch",
+        "type": "textarea",
+        "required": false,
+        "description": "Website domains, separated by commas."
+      },
+      {
+        "path": "inputs.payload.monthly_budget_usd",
+        "label": "Monthly budget (USD)",
+        "type": "number",
+        "required": true,
+        "minimum": 0,
+        "default": 25,
+        "description": "Lookups stop before they pass this amount."
+      },
+      {
+        "path": "inputs.payload.review_plan_first",
+        "label": "Review the plan first",
+        "type": "checkbox",
+        "required": false,
+        "default": false,
+        "description": "Wait for your approval of the plan and its estimate before any paid lookup."
+      },
+      {
+        "path": "inputs.payload.sync_crm",
+        "label": "Update the CRM",
+        "type": "checkbox",
+        "required": false,
+        "default": true,
+        "description": "Writes qualified accounts and their people to the mock CRM."
+      }
+    ]
+  },
+  "setup_guide": {
+    "schema": "otterdesk.setup_guide.v1",
+    "introduction": "Tell me who you want to reach. I find and score companies, look for the right people and draft emails for your approval. The data provider is a mock for now, so companies are fictional and no email leaves this computer.",
+    "sample": {
+      "available": true,
+      "title": "Logistics prospects for a fictional product",
+      "description": "Find five fictional logistics companies for Loadwise, a sample scheduling product.",
+      "expected_output": "Scored accounts with evidence, verified contacts and draft emails that wait for your approval.",
+      "values": {
+        "inputs.payload.product_brief": "@/examples/sample_inputs/product_brief.md"
+      }
+    },
+    "real": {
+      "introduction": "Describe your request and choose a product brief. Results stay fictional until a real provider is connected.",
+      "values": {
+        "inputs.payload.product_brief": "",
+        "inputs.payload.request": "",
+        "inputs.payload.company_name": "",
+        "inputs.payload.sender_name": "",
+        "inputs.payload.sender_email": "",
+        "inputs.payload.website_url": "",
+        "inputs.payload.mailing_address": "",
+        "inputs.payload.competitors": ""
+      }
+    },
+    "fields": [
+      {
+        "path": "inputs.payload.request",
+        "label": "Request",
+        "type": "textarea",
+        "required": true,
+        "description": "Say who to find, how many, and whether to contact them."
+      },
+      {
+        "path": "inputs.payload.company_name",
+        "label": "Company name",
+        "type": "text",
+        "required": true
+      },
+      {
+        "path": "inputs.payload.product_brief",
+        "label": "Product brief",
+        "type": "local_path",
+        "required": true,
+        "path_kind": "file",
+        "description": "A Markdown or text file. Emails use only facts from it."
+      },
+      {
+        "path": "inputs.payload.sender_name",
+        "label": "Sender name",
+        "type": "text",
+        "required": true
+      },
+      {
+        "path": "inputs.payload.sender_email",
+        "label": "Sender email",
+        "type": "text",
+        "required": true
+      },
+      {
+        "path": "inputs.payload.website_url",
+        "label": "Website",
+        "type": "text",
+        "required": false
+      },
+      {
+        "path": "inputs.payload.mailing_address",
+        "label": "Postal address",
+        "type": "text",
+        "required": false,
+        "description": "Shown under each email. Many countries require it in marketing email."
+      },
+      {
+        "path": "inputs.payload.leads_file",
+        "label": "Your list (CSV)",
+        "type": "local_path",
+        "required": false,
+        "path_kind": "file",
+        "description": "Companies or people to enrich. Needs a domain, website or email column."
+      },
+      {
+        "path": "inputs.payload.example_customers",
+        "label": "Example customers",
+        "type": "textarea",
+        "required": false,
+        "description": "Website domains, separated by commas."
+      },
+      {
+        "path": "inputs.payload.competitors",
+        "label": "Competitors to watch",
+        "type": "textarea",
+        "required": false,
+        "description": "Website domains, separated by commas."
+      },
+      {
+        "path": "inputs.payload.monthly_budget_usd",
+        "label": "Monthly budget (USD)",
+        "type": "number",
+        "required": true,
+        "minimum": 0,
+        "default": 25,
+        "description": "Lookups stop before they pass this amount."
+      },
+      {
+        "path": "inputs.payload.review_plan_first",
+        "label": "Review the plan first",
+        "type": "checkbox",
+        "required": false,
+        "default": false,
+        "description": "Wait for your approval of the plan and its estimate before any paid lookup."
+      },
+      {
+        "path": "inputs.payload.sync_crm",
+        "label": "Update the CRM",
+        "type": "checkbox",
+        "required": false,
+        "default": true,
+        "description": "Writes qualified accounts and their people to the mock CRM."
+      }
+    ],
+    "prompt_file": "@/payloads/prompts/setup.md",
+    "run_guidance": {
+      "on_start": "I’ll plan your request, then find and score companies. You review the exact emails before any are sent.",
+      "output_ready": "Open the output folder for accounts.csv and contacts.csv.",
+      "web_ui_ready": "Open the GTM report, pick a high-scoring account and check the evidence behind its score."
+    }
+  }
+}

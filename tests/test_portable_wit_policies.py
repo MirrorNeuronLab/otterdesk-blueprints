@@ -10,7 +10,7 @@ from mn_sdk.dependencies.wit import compose_wit_agents
 
 
 @pytest.mark.parametrize("name", [
-    "general_computer_use", "gtm_executor", "gtm_planner", "litigation_analyst",
+    "general_computer_use", "gtm_advisor", "litigation_analyst",
     "mac_security_investigator", "procurement_manager", "software_architecture_advisor",
 ])
 def test_exported_blueprint_can_stage_its_complete_wasm_closure(name, tmp_path):
@@ -87,17 +87,23 @@ def test_native_and_docker_placements_keep_worker_contracts_and_wasm(name, expec
     ("general_computer_use", "desktop-report", "document", "task_report", "document",
      {"result": {"status": "completed", "requires_reconciliation": False}, "answer": "Read the note.",
       "audit": {"actions": [{"action": "observe", "outcome": "observed"}]}}),
-    ("gtm_planner", "campaign-brief", "validate-brief", "campaign_policy", "validate_brief",
-     {"result": {"objective": "Introduce", "rationale": "Requested", "message": "A short update",
-                 "success_criteria": "Reviewed", "audience": "customer", "kind": "newsletter"},
-      "research": {"facts": [{"claim": "A cited statement"}]}}),
+    ("gtm_advisor", "gtm-policy", "check-plan", "policy", "check_plan",
+     {"plan": {"summary": "Find", "source": "company_search", "industries": ["Logistics"], "countries": [], "city": "",
+               "employees_min": 0, "employees_max": 0, "funding_stages": [], "titles": ["Owner"], "signals": [],
+               "target_accounts": 5, "contacts_per_account": 1, "include_phone": False, "outreach": True},
+      "options": {"sources": ["company_search"], "industries": ["Logistics"], "countries": [], "cities": [],
+                  "funding_stages": [], "titles": ["Owner"], "signals": []}}),
+    ("gtm_advisor", "gtm-policy", "score-account", "policy", "score_account",
+     {"fit": "strong", "company": {"industry": "Logistics", "employees": 40}, "recent_signals": 1, "minimum": 50,
+      "plan": {"industries": ["Logistics"], "countries": ["Canada"], "funding_stages": [], "employees_min": 10, "employees_max": 50}}),
     ("general_computer_use", "desktop-policy", "action-schema", "action_schema", "action_schema",
      {"controls": [{"control_id": "c1", "editable": True}], "target_app": "com.example.app",
       "current_app": "com.example.app", "verify_commit": True}),
     ("cctv_operator", "camera-review", "assess-window", "review_policy", "assess_window",
      {"content": '{"verdict": "matched", "summary": "A door is open."}', "goals": ["Open door"]}),
-    ("gtm_executor", "campaign-email", "render", "email_template", "render",
-     {"data": {"subject": "Update", "paragraphs": ["The source says <hello> & goodbye."]}}),
+    ("gtm_advisor", "gtm-policy", "render-email", "policy", "render_email",
+     {"draft": {"subject": "Update", "paragraphs": ["The source says <hello> & goodbye."]}, "first_name": "Ana",
+      "sender": {"name": "Sam", "company": "Loadwise", "website": "loadwise.example", "address": "1 Road"}}),
 ])
 def test_submitted_policy_matches_python(tmp_path, monkeypatch, name, interface, method, module, entry, values):
     pytest.importorskip("wasmtime.component", reason="Install the SDK wasm extra for binary parity tests")

@@ -222,7 +222,7 @@ def test_catalog_preparation_stages_the_correct_dependency_mode(
             assert dependency_requirement(name, version) in requirements.splitlines()
 
 
-@pytest.mark.parametrize("blueprint_id", BLUEPRINTS + ["gtm_planner", "gtm_executor"])
+@pytest.mark.parametrize("blueprint_id", BLUEPRINTS + ["gtm_advisor"])
 def test_every_blueprint_opts_into_the_checked_authoring_boundary(blueprint_id):
     root = ROOT / blueprint_id
     if blueprint_id == "vc_assistant":

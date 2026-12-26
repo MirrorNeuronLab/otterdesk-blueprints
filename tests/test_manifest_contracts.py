@@ -170,7 +170,7 @@ def test_catalog_categories_use_five_supervisory_groups():
         {"name": "Other", "slug": "other"},
     ]
     expected = {
-        "Business": {"vc_assistant", "litigation_analyst", "procurement_manager", "gtm_planner", "gtm_executor"},
+        "Business": {"vc_assistant", "litigation_analyst", "procurement_manager", "gtm_advisor"},
         "Research": {"ct_reader", "drug_discovery_research_assistant"},
         "Engineering": {"software_architecture_advisor", "mac_security_investigator"},
         "Physical AI": {"cctv_operator", "deepstream_hotel_tracker"},

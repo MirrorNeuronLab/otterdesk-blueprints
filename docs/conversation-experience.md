@@ -1,6 +1,6 @@
 # Blueprint conversation profiles
 
-All published packages expose optional app guidance at `payloads/prompts/conversation.json`, with schema `otterdesk.conversation_profile.v1` and the exact manifest ID. The local Computer Use and GTM packages use the same contract without being published by `index.json`. It is an OtterDesk asset, not a runtime extension or second catalog. It describes responsibility, evidence boundaries, limitations, allowed instruction kinds and eleven conversation stages. OtterDesk combines it with authoritative Job state, pending input, safe confirmed answers and selected run evidence.
+All published packages expose optional app guidance at `payloads/prompts/conversation.json`, with schema `otterdesk.conversation_profile.v1` and the exact manifest ID. The local Computer Use and GTM advisor packages use the same contract without being published by `index.json`. It is an OtterDesk asset, not a runtime extension or second catalog. It describes responsibility, evidence boundaries, limitations, allowed instruction kinds and eleven conversation stages. OtterDesk combines it with authoritative Job state, pending input, safe confirmed answers and selected run evidence.
 
 | Blueprint | Saved instructions | Work and evidence boundary |
 | --- | --- | --- |
@@ -18,8 +18,7 @@ All published packages expose optional app guidance at `payloads/prompts/convers
 | Web Lab Operator | Explanation preferences | Current or saved Isaac Sim equipment observations and applied controls. |
 | OCR worker | No app-managed persistent instructions | Saved per-file text, page regions, source coverage and explicit failed/skipped inputs. |
 | Transcription worker | No app-managed persistent instructions | Saved transcripts, complete chunk coverage and verified optional alignment; speaker identity is not established. |
-| GTM planner (local) | No app-managed persistent instructions | Public evidence, idea review and bounded aggregate status; no contacts or inbox contents. |
-| GTM executor (local) | No app-managed persistent instructions | Exact-email review and observed provider receipts; uncertain sends require reconciliation. |
+| GTM advisor (local) | No app-managed persistent instructions | Aggregate status, cited evidence and exact-email review. Provider results are mock data. |
 
 The optional app-managed `inputs.payload.supervisor_instructions` list has at most 50 unique records, 1,000 characters per text and 16,000 JSON UTF-8 bytes total. New runs capture supported work rules once. Later edits and forgetting do not change accepted runs or historical evidence. Ordinary corrections and dialogue never become long-term instructions implicitly.
 
@@ -112,8 +111,7 @@ explicit.
 | Web Lab Operator | Start the bundled live workcell on a compatible NVIDIA computer. | Overhead and overview cameras, observed joint positions, manual controls and a saved state snapshot. |
 | OCR worker | Source folder or supplied newspaper clipping, with optional text grouping. | Completed/failed/skipped counts, per-file text and page comparison when published; partial coverage stays explicit. |
 | Transcription worker | Audio folder or full 50-minute Bdb001 recording on compatible Blackwell hardware. | Markdown coverage first; optional playback requires verified alignment, and speaker labels are local to a chunk. |
-| GTM planner (local) | Website and goal, with co-worker membership managed in Collaboration. | Source-backed idea and actual review/handoff status; planned metrics are not results. |
-| GTM executor (local) | Authorized contacts through the file control, provisioned inbox and secure credential. | Exact-email review or aggregate observed outcome; acceptance is not delivery, and unknown sends are not retried. |
+| GTM advisor (local) | One request and a product brief. The Loadwise sample needs no other input. | Qualified accounts with evidence, spend and drafts that wait for review. Provider results are mock data. |
 
 Sample inputs reduce the need to supply personal material; they do not remove
 model, network or hardware requirements. A walkthrough describes the experience
@@ -124,7 +122,7 @@ configured edge-AI market comparison, and Mac history fixtures remain tests only
 Stage strings stay within the desktop's 1,000-character normalization limit.
 Evidence and limitation fields are arrays of bounded strings, including for Web
 Lab Operator; a nonempty string is not accepted by the desktop reader. OCR,
-transcription and both GTM packages now provide profiles and linked guides without
+transcription and the GTM advisor now provide profiles and linked guides without
 enabling a new persistent-instruction feature. The profile schema and eleven
 stages are unchanged. Tests check catalog coverage,
 normalization bounds, manual links and existing staged guide equivalence. They

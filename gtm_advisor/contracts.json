@@ -1,0 +1,145 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/contracts.schema.json",
+  "summary": "Finds and qualifies accounts, finds verified contacts, drafts outreach for your approval and watches for new signals.",
+  "inputs": {
+    "request": {
+      "type": "string",
+      "required": true,
+      "description": "What to find and do, in ordinary language."
+    },
+    "company_name": {
+      "type": "string",
+      "required": true,
+      "description": "Your company name, used in the email signature."
+    },
+    "product_brief": {
+      "type": "local_path",
+      "path_kind": "file",
+      "required": true,
+      "description": "A Markdown or text file that describes the product. Emails use only facts from it."
+    },
+    "website_url": {
+      "type": "string",
+      "required": false,
+      "description": "Your website, shown in the email signature."
+    },
+    "sender_name": {
+      "type": "string",
+      "required": true,
+      "description": "The person who signs the emails."
+    },
+    "sender_email": {
+      "type": "string",
+      "required": true,
+      "description": "The address that emails are sent from."
+    },
+    "mailing_address": {
+      "type": "string",
+      "required": false,
+      "description": "Your postal address, shown under each email. Many countries require it in marketing email."
+    },
+    "leads_file": {
+      "type": "local_path",
+      "path_kind": "file",
+      "required": false,
+      "privacy": "confidential",
+      "description": "Optional CSV of companies or people to enrich. It needs a domain, website or email column."
+    },
+    "example_customers": {
+      "type": "string",
+      "required": false,
+      "description": "Website domains of good customers, used to find similar companies."
+    },
+    "competitors": {
+      "type": "string",
+      "required": false,
+      "description": "Website domains of competitors to watch."
+    },
+    "monthly_budget_usd": {
+      "type": "number",
+      "required": true,
+      "description": "Most the worker may spend on lookups in one calendar month."
+    },
+    "review_plan_first": {
+      "type": "boolean",
+      "required": false,
+      "description": "Wait for approval of the plan and its estimate before any paid lookup."
+    },
+    "sync_crm": {
+      "type": "boolean",
+      "required": false,
+      "description": "Keep qualified accounts and their people up to date in the CRM."
+    },
+    "output_folder": {
+      "type": "local_path",
+      "path_kind": "directory",
+      "required": false,
+      "example": "~/Downloads/gtm-advisor"
+    }
+  },
+  "outputs": {
+    "profile": "standard_run_store",
+    "primary": {
+      "id": "gtm_status",
+      "path": "gtm_status.json",
+      "schema_version": "mn.gtm.status.v2",
+      "type": "service_result"
+    },
+    "artifacts": [
+      {
+        "artifact_id": "gtm_status",
+        "path": "gtm_status.json",
+        "schema_version": "mn.gtm.status.v2"
+      },
+      {
+        "artifact_id": "web_ui",
+        "path": "web_ui.json",
+        "mime_type": "application/json",
+        "type": "web_ui",
+        "required": false,
+        "source_refs": [
+          "web/index.html"
+        ],
+        "schema_version": "mn.blueprint.web_ui.v1",
+        "privacy": "confidential"
+      },
+      {
+        "artifact_id": "web_report",
+        "path": "web/index.html",
+        "mime_type": "text/html",
+        "type": "web_report",
+        "required": false,
+        "privacy": "confidential",
+        "source_refs": [
+          "gtm_status.json"
+        ]
+      },
+      {
+        "artifact_id": "accounts",
+        "path": "accounts.csv",
+        "mime_type": "text/csv",
+        "type": "table",
+        "required": false,
+        "privacy": "confidential"
+      },
+      {
+        "artifact_id": "contacts",
+        "path": "contacts.csv",
+        "mime_type": "text/csv",
+        "type": "table",
+        "required": false,
+        "privacy": "confidential"
+      }
+    ]
+  },
+  "status": {
+    "event": "blueprint_status",
+    "heartbeat": true,
+    "phases": [
+      "run_gtm_advisor"
+    ]
+  },
+  "privacy": {
+    "classification": "confidential"
+  }
+}

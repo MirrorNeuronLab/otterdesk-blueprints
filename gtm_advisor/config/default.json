@@ -1,0 +1,61 @@
+{
+  "inputs": {
+    "payload": {
+      "request": "Find 5 logistics companies in the United States with 200 to 2,000 employees that are hiring or recently raised money. Reach their operations leaders by email.",
+      "company_name": "Loadwise",
+      "product_brief": "@/examples/sample_inputs/product_brief.md",
+      "website_url": "loadwise.example",
+      "sender_name": "Sam Rivera",
+      "sender_email": "sam@loadwise.example",
+      "mailing_address": "100 Example Street, Denver, CO 80202",
+      "leads_file": "",
+      "example_customers": "",
+      "competitors": "dockpilot.example",
+      "monthly_budget_usd": 25,
+      "review_plan_first": false,
+      "sync_crm": true
+    }
+  },
+  "local_inputs": {
+    "files": [
+      {
+        "config_path": "inputs.payload.product_brief",
+        "payload_path": "mn_local_inputs/product_brief.md",
+        "runtime_path": "mn_local_inputs/product_brief.md",
+        "allowed_extensions": [
+          ".md",
+          ".txt"
+        ]
+      },
+      {
+        "config_path": "inputs.payload.leads_file",
+        "payload_path": "mn_local_inputs/leads.csv",
+        "runtime_path": "mn_local_inputs/leads.csv",
+        "allowed_extensions": [
+          ".csv"
+        ]
+      }
+    ]
+  },
+  "outputs": {
+    "folder_path": "~/Downloads/gtm-advisor"
+  },
+  "service": {
+    "poll_seconds": 60,
+    "max_cycles": null
+  },
+  "prospecting": {
+    "accounts_per_cycle": 10,
+    "examine_per_target": 5
+  },
+  "scoring": {
+    "minimum_score": 50
+  },
+  "monitoring": {
+    "check_days": 1
+  },
+  "providers": {
+    "reuse_days": 30,
+    "mock_seed": 0
+  }
+}

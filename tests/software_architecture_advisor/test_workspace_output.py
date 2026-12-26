@@ -360,6 +360,10 @@ def test_main_report_and_retained_dashboard_share_identical_coding_prompts(tmp_p
     implementation = next(p for p in rich['improvement_prompts']['prompts'] if p['mode']=='Implement')
     assert implementation['prompt'].rstrip() in (root/'reports/report.md').read_text()
     assert implementation['prompt'].rstrip() in (root/'reports/work_packages/package-one.md').read_text()
+    rules = (root/'reports/verification_rules/rules.md').read_text()
+    package = files['work_packages'][0]
+    assert f"## {package['id']}-done — " in rules and package['acceptance'] in rules and package['constraints'] in rules
+    assert 'verification_rules/rules.md' in (root/'reports/report.md').read_text()
     retained = root/'data/snapshots'/rich['id']
     assert implementation['prompt'].rstrip() in (root/'reports/snapshots'/rich['id']/'improvement_prompts.md').read_text()
     assert json.loads((root/'data/improvement_prompts.json').read_text()) == rich['improvement_prompts']
@@ -389,3 +393,13 @@ def test_growth_history_tracks_metrics_and_marks_scope_changes_incomparable(tmp_
     data=json.loads((root/'data/growth.json').read_text())['snapshots']
     assert not data[-1]['comparable'] and data[-1]['delta'] is None
     assert not list((root/'data').rglob('*.md'))
+
+
+def test_exported_rules_keep_headings_inside_a_rule_and_name_what_is_left_out():
+    from domain.verification_rules import markdown
+    package = {'id': 'W-1', 'goal': 'Split the queue ' * 12, 'files': ['a.py'],
+        'acceptance': '## Done\nOne writer remains.', 'constraints': 'x' * 4001}
+    text = markdown([package], 'snapshot')
+    heads = [line for line in text.splitlines() if line.startswith('## ')]
+    assert len(heads) == 1 and heads[0].startswith('## W-1-done — ') and len(heads[0]) < 120
+    assert '### Done' in text and text.index('W-1 constraints') < text.index(heads[0])

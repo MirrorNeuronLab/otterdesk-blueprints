@@ -24,8 +24,8 @@ For a new co-worker, follow [How to create an OtterDesk blueprint](how_to_create
 ## Blueprint repositories
 
 Each blueprint submodule points to a `MirrorNeuronLab` repository listed
-in `.gitmodules`. The catalog pins each submodule to a commit, including the two
-GTM packages. `index.json` controls which packages appear in the catalog.
+in `.gitmodules`. The catalog pins each submodule to a commit. `gtm_advisor` is an
+ordinary folder in this repository. `index.json` controls which packages appear in the catalog.
 
 Clone the catalog and its pinned blueprints:
 
@@ -77,6 +77,20 @@ The script fast-forwards `origin/main` in each submodule before updating the
 catalog. It also fast-forwards local `main` when that branch is not checked out
 in another worktree; occupied branches and their worktrees stay unchanged.
 If a push fails, resolve the Git error and rerun the script.
+
+Release a blueprint to the hosted catalog, which clients read with
+`MN_BLUEPRINT_SOURCE=host`:
+
+```bash
+./scripts/release-blueprint.sh vc_assistant           # Build and check only
+./scripts/release-blueprint.sh vc_assistant --apply   # Upload and activate
+```
+
+The packages go to a private Google Artifact Registry repository. The script adds
+the blueprint to the live release, so other hosted blueprints stay published. It
+needs a sibling `mirror-neuron-set/mn-deploy` checkout, `mn-sdk`, and
+`gcloud auth login`. It releases only committed source. To remove a hosted
+blueprint, use `mn-deploy/scripts/release/blueprints-host.sh`.
 
 Submodule download URLs use HTTPS. The private VC Assistant repositories require GitHub credentials with repository access.
 This development checkout uses SSH origins for the separate repositories.
@@ -149,8 +163,8 @@ workdirs. Dependency session files must remain outside catalog packages.
 Test subjects resolve only inside this catalog checkout. Retired Legal Assistant,
 Purchasing Manager, and SMTP GTM identities are checked for absence rather than
 borrowed from sibling packages. Procurement checks use `procurement_manager`;
-the local, unpublished GTM pair has synthetic AgentMail approval, replay, draft
-integrity, stop, suppression, and uncertain-send coverage.
+the local, unpublished GTM advisor has mock-provider coverage of approval, replay,
+draft integrity, stop, suppression, spending limits and uncertain sends.
 
 See [Runtime DAG Flow Patterns](DAG_FLOW_PATTERNS.md) for the catalog's
 event-driven, fork/join, service, and linear flow contracts.
@@ -191,8 +205,7 @@ ordered taxonomy; each manifest references its category in `extensions/product.j
 | Blueprint | Category | Purpose |
 | --- | --- | --- |
 | [`general_computer_use`](general_computer_use/README.md) | Other | Computer Use: Mac tasks through a dedicated native helper, the system default LLM, 24 GB RAM and private Membrane navigation memory. |
-| [`gtm_planner`](gtm_planner/README.md) | Business | Plans marketing work and publishes bounded collaboration packets. |
-| [`gtm_executor`](gtm_executor/README.md) | Business | Executes approved marketing work through declared tools and Job collaboration. |
+| [`gtm_advisor`](gtm_advisor/README.md) | Business | Turns one request into scored accounts, verified contacts and reviewed emails. Decisions use your MirrorNeuron model. The data, email and CRM provider is a mock. |
 | [`drug_discovery_research_assistant`](drug_discovery_research_assistant/README.md) | Research | Runs one discovery cycle, evaluates five distinct molecules, writes a review packet to `~/Downloads/drug-discovery-research-assistant`, and completes. |
 | [`ct_reader`](ct_reader/README.md) | Research | Experimental NVIDIA CT reader with Chat uploads and local NIfTI preview. Not for real diagnosis. Requires one NVIDIA GPU with 48 GiB memory. |
 | [`ocr_worker`](ocr_worker/README.md) | Other | Extracts text and page regions from images and PDFs using lazy Nemotron OCR v2. Requires a 48 GiB NVIDIA GPU. |
@@ -330,9 +343,9 @@ Every catalog package with Python workers declares `mn-sdk>=0.1.5`. Skills and
 third-party libraries keep their own version ranges in `dependencies.json`. The compiler records the
 resolved component versions for the submitted Job.
 
-## Bibblio marketing services
+## GTM advisor
 
-[`gtm_planner`](gtm_planner/README.md) and [`gtm_executor`](gtm_executor/README.md) form a local MCP-connected marketing pair. Ideas and final emails require separate human approvals. Contacts and AgentMail credentials stay private to the executor. Hire and configure both, then explicitly start them when ready.
+[`gtm_advisor`](gtm_advisor/README.md) replaces the `gtm_planner` and `gtm_executor` pair. One worker plans a request, finds and scores accounts, finds contacts, drafts emails and follows up. Each email needs your approval. All outside data, email and CRM calls use the `mock_connector_skill` from `mn-skills`, so results are fictional and nothing is sent.
 
 ## Runtime activity
 
@@ -395,7 +408,7 @@ owns authentication, endpoint identity, and owner routing.
 This is a coordinated replacement with no public compatibility aliases.
 `get_latest_run` is replaced by `get_run_status`; `free_play` is renamed
 `start_free_play`. Configuration, scheduling, approvals, retries, and destructive
-data management retain their existing APIs. GTM peers can still read each other's
+data management retain their existing APIs. Peers can still read each other's
 published work. Their stable Job mailboxes also accept addressed notes while a
 peer is stopped.
 
@@ -418,7 +431,7 @@ still comes from `get_capabilities`; runtime receipts establish completion.
 
 ## MCP support by blueprint
 
-The indexed packages and the two local GTM services support the common supervision
+The indexed packages and the local GTM advisor support the common supervision
 tools and an installed supervision Skill. Optional conversation tools follow
 `mn.response`. The published inventory lives in `index.json`.
 
@@ -428,8 +441,7 @@ tools and an installed supervision Skill. Optional conversation tools follow
 | ROS AMR controller | Read robot status, navigate to a zone, cancel navigation, adjust motion |
 | CT reader | Common supervision |
 | Drug discovery research assistant | Common supervision |
-| GTM executor | Common supervision, peer reads and a group mailbox |
-| GTM planner | Common supervision, peer reads and a group mailbox |
+| GTM advisor | Common supervision |
 | Litigation analyst | Common supervision |
 | Mac security investigator | Common supervision |
 | Procurement manager | Common supervision |

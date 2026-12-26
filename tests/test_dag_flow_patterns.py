@@ -121,8 +121,7 @@ def test_vc_scorers_share_a_single_predecessor_and_do_not_depend_on_each_other()
 def test_default_llm_blueprints_keep_model_routing_logical():
     for blueprint_id in (
         "vc_assistant",
-        "gtm_planner",
-        "gtm_executor",
+        "gtm_advisor",
         "procurement_manager",
     ):
         config = resolve_config(read_blueprint(blueprint_path(blueprint_id))).data

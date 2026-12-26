@@ -21,8 +21,7 @@ ingestion and citation-backed input/output/procedure queries.
 | microduck_controller | Disabled | Simulation state and bounded MCP operations; no TextMemory calls |
 | ros_amr_controller | Disabled | ROS state and bounded MCP operations; no TextMemory calls |
 | web_lab_operator | Disabled | Live Isaac Sim equipment observations and a saved state snapshot |
-| gtm_planner | Disabled | Job MCP exchange and collaboration packets; no TextMemory calls |
-| gtm_executor | Disabled | Job MCP exchange and collaboration packets; no TextMemory calls |
+| gtm_advisor | Disabled | Accounts, contacts, drafts and spend in its own SQLite state; no TextMemory calls |
 
 Unused conversation-memory declarations have been removed. Existing product RAG,
 case databases, source-backed architecture graph tools and Core coordination are

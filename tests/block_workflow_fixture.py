@@ -23,6 +23,19 @@ from mn_sdk.common.committed_artifacts import CommittedJsonStore
 from mn_sdk.blueprint_support.local_inputs import stage_local_input_payloads, config_path_get, config_path_set, linked_config_paths
 
 
+def mapped_settings(config):
+    """The settings Core's Wasmtime runner gives a component: its own plus the mapped fields."""
+    resolved = json.loads(config["environment"].get("MN_BLUEPRINT_CONFIG_JSON") or "{}")
+    settings = dict(config.get("wasm_config") or {})
+    for name, path in (config.get("wasm_config_fields") or {}).items():
+        value = resolved
+        for part in path:
+            value = value.get(part) if isinstance(value, dict) else None
+        if value is not None:
+            settings[name] = value
+    return settings
+
+
 def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id=None, llm_client=None, through_step=None, wit_service=None, wasmtime_timeout=30):
     inputs = dict(inputs or {})
     root = Path(__file__).resolve().parents[1] / blueprint_id
@@ -119,6 +132,7 @@ def run_sample(blueprint_id, *, inputs=None, config=None, runs_root=None, run_id
         binding = config['environment']
         if config['runner_module'] == "MirrorNeuron.Runner.Wasmtime":
             from wit_workflow_fixture import invoke_phase
+            config = {**config, "wasm_config": mapped_settings(config)}
             return {"result": invoke_phase(config, payload, environment, service=wit_service, timeout=wasmtime_timeout)}
         context = StepContext(step_id=step_id, agent_id=flow['agent_id'], run_id=run_id,
             job_id=environment.get('MN_JOB_ID') or f'offline:{blueprint_id}',
