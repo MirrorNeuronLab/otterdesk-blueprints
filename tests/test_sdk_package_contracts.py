@@ -141,8 +141,9 @@ def test_catalog_preparation_stages_the_correct_dependency_mode(
             assert hashlib.sha256(component.read_bytes()).hexdigest() == component.stem
         if blueprint_id in VERIFIER_FAMILY:
             assert {p["name"] for p in pins if p["source"] == "skill"} == {
-                "code_search_skill", "comparison_evidence_skill", "folder_files_skill",
-                "static_code_analysis_skill", "verification_checks_skill", "web_report_skill",
+                "code_proof_skill", "code_search_skill", "comparison_evidence_skill", "folder_files_skill",
+                "model_checking_skill", "policy_proof_skill", "static_code_analysis_skill",
+                "verification_checks_skill", "web_report_skill",
             }
             payload_pins = [pin for pin in pins if pin["source"] == "payload"]
             motifs = json.loads((root / "dependencies.json").read_text()).get("motifs", [])

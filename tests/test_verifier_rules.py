@@ -333,17 +333,51 @@ def test_both_reviewers_trace_the_same_input_and_a_disagreement_says_why(tmp_pat
         if op == "model.generate-json" and "applied_input" in (packet := json.loads(args[1])):
             asked.append(packet)
             assert "THE DRAFT VERDICT" not in args[1] and "status" not in packet
-            if len(asked) == 2:
+            if len(asked) >= 2:
                 return decision("unknown", [], "unresolved", "The retry path is not shown.")
         return approve(op, args)
 
     report, folder = review(SAMPLE, tmp_path, service, spec_paths="*.md")
     result, = report["results"]
-    assert [p["applied_input"] for p in asked] == [given, given] and asked[0] == asked[1]
+    # The third request is a second look, which stays undecided and so changes nothing.
+    assert [p["applied_input"] for p in asked] == [given, given, SITUATION] and asked[0] == asked[1]
     # Only dispatch.py was cited, and the reviewers still get the code that calls it.
     assert {"dispatch.py", "delivery.py"} <= {e["path"] for e in asked[0]["evidence"].values()}
     assert (result["status"], result["reason"], result["applied_input"]) == ("unknown", "reviewer_disagreement", given)
     assert "One reviewer answered unknown: The retry path is not shown." in (folder / "web/index.html").read_text()
+
+
+@pytest.mark.parametrize("doubt,settled", [("unknown", True), ("pass", False)])
+def test_an_undecided_reviewer_gets_a_second_look_and_an_opposed_one_does_not(tmp_path, doubt, settled):
+    rule, asked = "A retried dispatch request must create exactly one queue entry.", []
+
+    def investigate(packet):
+        code, = [f["id"] for f in packet["opening_files"] if f["path"] == "dispatch.py"]
+        status = "pass" if packet["revision"] == "base" else "fail"
+        answer = decision(status, [code], "supported" if status == "pass" else "contradicted")
+        answer["decision"]["applied_input"] = "A retry arrives."
+        return answer
+
+    script = reviewer(investigate, [rule])
+
+    def service(op, args):
+        if op == "model.generate-json" and "applied_input" in (packet := json.loads(args[1])):
+            asked.append(packet["applied_input"])
+            if len(asked) == 1:
+                return decision(doubt, sorted(packet["evidence"]), "unresolved", "Nothing fixes the number of copies.")
+        return script(op, args)
+
+    report, folder = review(SAMPLE, tmp_path, service, spec_paths="*.md")
+    result, = report["results"]
+    page = (folder / "web/index.html").read_text()
+    if settled:
+        assert (result["status"], result["change"], result["reason"]) == ("fail", "regression", None)
+        assert asked[1:4] == [SITUATION] * 3 and "disagreement" not in result
+        assert result["second_look"]["disagreement"]["explanation"] == "Nothing fixes the number of copies."
+        assert "A second look traced a plainer example through the code" in page
+    else:
+        assert (result["status"], result["reason"]) == ("unknown", "reviewer_disagreement") and asked == ["A retry arrives."]
+        assert "second_look" not in result
 
 
 def test_a_rule_the_first_check_gave_up_on_gets_one_blind_second_look(tmp_path):
