@@ -12,7 +12,7 @@ from mn_sdk.blueprint.context import source_manifest
 from mn_sdk.blueprint.hooks import report_activity
 from mn_sdk.blueprint.inputs import capture_declared_inputs
 from mn_sdk.blueprint.outputs import publish_artifact_bundle
-from mn_sdk_common.publication import ArtifactWrite
+from mn_sdk.common.publication import ArtifactWrite
 
 from domain.preview import publish_preview
 

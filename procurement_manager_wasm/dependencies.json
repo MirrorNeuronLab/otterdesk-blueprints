@@ -52,7 +52,7 @@
       "name": "mn_sdk_agent_runner",
       "version": "1.0.0",
       "path": "wasm/packages/agent-runner.wasm",
-      "sha256": "1c3eae4fa1b287a8d9f3e539e6f33afb20f74614028224ce153e84305bedd8b1"
+      "sha256": "d894089e927610ab8376f62df15f3c1b6985eda8c35d71d2adf8b6686c0cefc7"
     }
   ]
 }

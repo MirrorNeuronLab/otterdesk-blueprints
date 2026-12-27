@@ -531,7 +531,7 @@ by 83 lines; ROS adds a 10-line domain hook recording completed service shutdown
 Those product-specific checks remain in the blueprint. The catalog-wide reduction
 includes their full cost and both staged Microduck source copies.
 
-Catalog blueprints declare the `mn-blueprint-blocks` package.
+Python catalog blueprints declare `mn-sdk` with the `blueprint-blocks` extra.
 Single-specialist phases declare blocks in `extensions/blocks.json`; custom
 collaboration graphs keep their `StepSpec` and bind each specialist to the stock
 SDK worker. Core continues to schedule joins, child workflows, native Compose

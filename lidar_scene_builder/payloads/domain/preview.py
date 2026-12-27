@@ -7,7 +7,7 @@ from pathlib import Path
 from string import Template
 
 from mn_sdk.blueprint.outputs import publish_artifact_bundle
-from mn_sdk_common.publication import ArtifactWrite
+from mn_sdk.common.publication import ArtifactWrite
 
 ASSETS = Path(__file__).with_name("viewer")
 TITLE = "LiDAR scene preview"
@@ -40,7 +40,7 @@ def render_preview(report, projection):
 
 
 def publish_preview(block, report, projection):
-    from mn_sdk_web_ui import static_run_report_handle
+    from mn_sdk.web_ui import static_run_report_handle
 
     receipt = publish_artifact_bundle(block, [
         ArtifactWrite("web_preview", PAGE, render_preview(report, projection), kind="html", required=False),

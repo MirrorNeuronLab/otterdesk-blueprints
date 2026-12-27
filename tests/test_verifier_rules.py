@@ -19,6 +19,9 @@ def decision(status, ids, support, explanation="The cited lines settle it."):
                        "enforcement_evidence_ids": ids, "missing_evidence": "", "reason_code": "insufficient_evidence"}}}
 
 
+SITUATION = 'First request "A" arrives. Then the same request arrives again.'
+
+
 def reviewer(investigate, rules):
     """Approve every rule and script the model. `investigate(packet)` answers one investigation turn."""
     decisions = {}
@@ -40,6 +43,9 @@ def reviewer(investigate, rules):
                  "modality": "must", "conditions": [], "requirement_kind": "behavior"} for r in wanted]}
         if prompt.startswith("Investigate"):
             return investigate(packet)
+        if prompt.startswith("Turn exactly one approved software rule"):
+            assert set(packet) == {"rule"}
+            return {"decision": {"action": "finish", "applied_input": SITUATION}}
         ids = sorted(packet["evidence"])
         guarded = any("if request not in queue" in e["text"] for e in packet["evidence"].values())
         return decision("pass", ids, "supported") if guarded else decision("fail", ids, "contradicted")
@@ -309,6 +315,58 @@ def test_the_page_carries_the_cited_source_and_the_handoff_files(tmp_path):
     assert "Queue the same request twice" in brief
     published = {output["path"] for output in published_output_items(folder)}
     assert {"report.md", "review-summary.md", "fix-brief.md", "approved-rules.md"} <= published
+
+
+def test_both_reviewers_trace_the_same_input_and_a_disagreement_says_why(tmp_path):
+    rule, given = "A retried dispatch request must create exactly one queue entry.", 'Request "A" arrives twice.'
+    asked = []
+
+    def investigate(packet):
+        code, = [f["id"] for f in packet["opening_files"] if f["path"] == "dispatch.py"]
+        answer = decision("fail", [code], "contradicted", "THE DRAFT VERDICT")
+        answer["decision"]["applied_input"] = given
+        return answer
+
+    approve = reviewer(investigate, [rule])
+
+    def service(op, args):
+        if op == "model.generate-json" and "applied_input" in (packet := json.loads(args[1])):
+            asked.append(packet)
+            assert "THE DRAFT VERDICT" not in args[1] and "status" not in packet
+            if len(asked) == 2:
+                return decision("unknown", [], "unresolved", "The retry path is not shown.")
+        return approve(op, args)
+
+    report, folder = review(SAMPLE, tmp_path, service, spec_paths="*.md")
+    result, = report["results"]
+    assert [p["applied_input"] for p in asked] == [given, given] and asked[0] == asked[1]
+    # Only dispatch.py was cited, and the reviewers still get the code that calls it.
+    assert {"dispatch.py", "delivery.py"} <= {e["path"] for e in asked[0]["evidence"].values()}
+    assert (result["status"], result["reason"], result["applied_input"]) == ("unknown", "reviewer_disagreement", given)
+    assert "One reviewer answered unknown: The retry path is not shown." in (folder / "web/index.html").read_text()
+
+
+def test_a_rule_the_first_check_gave_up_on_gets_one_blind_second_look(tmp_path):
+    rule, seen = "A retried dispatch request must create exactly one queue entry.", []
+
+    def investigate(packet):
+        code = [f["id"] for f in packet["opening_files"] if f["id"] and f["path"].endswith(".py")]
+        return decision("unknown", code, "unresolved", "NO RETRY PATH IS SHOWN.")
+
+    script = reviewer(investigate, [rule])
+
+    def service(op, args):
+        if op == "model.generate-json" and "applied_input" in (packet := json.loads(args[1])):
+            seen.append(packet)
+            assert packet["applied_input"] == SITUATION and "NO RETRY PATH" not in args[1]
+        return script(op, args)
+
+    report, folder = review(SAMPLE, tmp_path, service, spec_paths="*.md")
+    result, = report["results"]
+    assert (result["status"], result["base"]["status"], result["change"], result["reason"]) == ("fail", "pass", "regression", None)
+    assert result["second_look"] == {"first_explanation": "NO RETRY PATH IS SHOWN."}
+    assert len(seen) == 6  # A trace and two reviews for each commit.
+    assert "A second look traced one example through the code" in (folder / "web/index.html").read_text()
 
 
 def test_a_review_without_a_problem_publishes_no_fix_brief(tmp_path):

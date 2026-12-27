@@ -169,13 +169,35 @@ def test_rule_extraction_bounds_an_outage_and_retains_its_coverage(tmp_path):
         raise RuntimeError('model_request_failed')
 
     values = {'input_folder': str(source)}
-    with pytest.raises(RuntimeError, match='No source-backed software rules'):
+    with pytest.raises(RuntimeError, match='The model was unavailable, so the documents were not read') as failure:
         run_sample('software_verifier_suite', inputs=values, config={'inputs': {'payload': values}},
                    runs_root=tmp_path, run_id='outage', wit_service=unavailable)
     assert calls == ['0.md'] * 3 + ['1.md'] * 3 + ['2.md'] * 3
     status = json.loads((tmp_path / 'outage' / 'extraction-status.json').read_text())
-    assert status['rules'] == 0
+    assert status['rules'] == 0 and 'No source-backed' not in str(failure.value)
     assert [gap['reason'] for gap in status['gaps']] == ['model_unavailable'] * 3 + ['not_attempted_after_model_failure']
+
+
+@pytest.mark.parametrize('outage,message', [(True, 'The model became unavailable before every document section was read'),
+                                            (False, 'No source-backed software rules were extracted')], ids=['outage', 'answered'])
+def test_a_document_without_rules_is_told_apart_from_an_outage(tmp_path, outage, message):
+    from block_workflow_fixture import run_sample
+
+    source = tmp_path / 'src'
+    source.mkdir()
+    for name in ('a.md', 'b.md'):
+        (source / name).write_text('A greeting.\n')
+
+    def service(op, args):
+        assert op == 'model.generate-json'
+        if outage and json.loads(args[1])['path'] == 'b.md':
+            raise RuntimeError('model_request_failed')
+        return {'complete': True, 'rules': []}
+
+    values = {'input_folder': str(source)}
+    with pytest.raises(RuntimeError, match=message):
+        run_sample('software_verifier_suite', inputs=values, config={'inputs': {'payload': values}},
+                   runs_root=tmp_path, run_id='empty', wit_service=service)
 
 
 @pytest.mark.parametrize("changed_line", [False, True], ids=["bound", "unbound"])

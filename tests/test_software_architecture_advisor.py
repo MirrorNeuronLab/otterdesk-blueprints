@@ -58,7 +58,7 @@ def test_compiled_contract_and_docker_handlers(modules):
     assert set(groups[0]['python_placements']) == {'docker_worker', 'native'}
     assert worker['config']['runner_module'] == 'MirrorNeuron.Runner.DockerWorker'
     review = next(g for g in groups if 'review_architecture_packet' in g['steps'])
-    assert review['uses'] == 'mn-agents.worker.python_docker@1'
+    assert review['uses'] == 'mn-motifs.worker_python_docker@1'
     assert review['with']['policy']['network'] == {'services': ['core', 'models']}
     child = compiled['flow']['child_workflows']['investigate_architecture']
     assert child['max_rounds'] == 20 and child['max_steps_per_round'] == 64

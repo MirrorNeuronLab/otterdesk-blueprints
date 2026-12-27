@@ -196,7 +196,7 @@ def test_catalog_preparation_stages_the_correct_dependency_mode(
     extras = "[" + ",".join(sorted(sdk["extras"])) + "]"
     assert worker_component_requirement_lines(prepared) == [dependency_requirement("mn-sdk" + extras, sdk["version"])]
     assert ("context" in sdk["extras"]) or not needs_context
-    skills = {row["name"]: row["version"] for row in before["skill_dependencies"] if row["type"] == "pip"}
+    skills = {row["name"]: row["version"] for row in before.get("skill_dependencies", []) if row["type"] == "pip"}
     retired = {"mirrorneuron-document-reading-skill", "mirrorneuron-llm-ocr-skill", "mirrorneuron-pdf-extract-skill"}
     assert not retired & skills.keys()
     if not requirements:

@@ -10,7 +10,7 @@ import formal_checkers
 import wit_workflow_fixture
 from block_workflow_fixture import run_sample
 from mn_sdk.blueprints import read_blueprint
-from test_verifier_rules import comparison, decision, reviewer
+from test_verifier_rules import comparison, decision, review, reviewer
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / "software_verifier_suite"
@@ -117,16 +117,17 @@ def test_open_questions_and_missing_skills_never_pass(tmp_path, monkeypatch):
     assert (checks["retry"]["status"], report["verdict"]) == ("blocked", "BLOCKED")
 
 
-def test_access_rules_in_the_specification_are_proved_without_setup(tmp_path, monkeypatch):
-    def prove(request):
-        rows = [{"id": r["id"], "access": r["access"], "status": "holds"} for r in request["rules"]]
-        for r, rule in zip(rows, request["rules"]):
-            role = request["policy"].get(rule["roles"], {})
-            if rule["access"] == "never" and role.get(f"{rule['actions']} {rule['resources']}") == "allow":
-                r.update(status="violated", request={"role": rule["roles"], "action": rule["actions"], "resource": rule["resources"]},
-                         decided_by=[f"{rule['roles']}: {rule['actions']} {rule['resources']}"])
-        return {"status": "checked", "results": rows, "assumptions": [], "changes": {"added": {"requests": [], "complete": True}}}
+def prove(request):
+    rows = [{"id": r["id"], "access": r["access"], "status": "holds"} for r in request["rules"]]
+    for r, rule in zip(rows, request["rules"]):
+        role = request["policy"].get(rule["roles"], {})
+        if rule["access"] == "never" and role.get(f"{rule['actions']} {rule['resources']}") == "allow":
+            r.update(status="violated", request={"role": rule["roles"], "action": rule["actions"], "resource": rule["resources"]},
+                     decided_by=[f"{rule['roles']}: {rule['actions']} {rule['resources']}"])
+    return {"status": "checked", "results": rows, "assumptions": [], "changes": {"added": {"requests": [], "complete": True}}}
 
+
+def test_access_rules_in_the_specification_are_proved_without_setup(tmp_path, monkeypatch):
     asked = answers(monkeypatch, {"skill.policy-proof.check": prove})
     report, checks, folder = specialist("security", SAMPLE, tmp_path)
     rules = next(r["rules"] for _, r in asked if r["rules"])
@@ -137,6 +138,44 @@ def test_access_rules_in_the_specification_are_proved_without_setup(tmp_path, mo
     finding, = [f for f in report["findings"] if decided["id"] in f["check_ids"]]
     assert finding["change"] == "New in this change"
     assert {(e["path"], e["line"]) for e in finding["supporting_evidence"]} == {("policy.json", 2), ("SPEC.md", 8)}
+
+
+def test_a_policy_proof_settles_the_rule_that_the_model_left_open(tmp_path, monkeypatch):
+    rules = ["A reviewer must not archive a draft.", "A reviewer may read a draft."]
+    answers(monkeypatch, {**{grant: {"status": "unavailable", "reason": "Not in this test."} for grant in GRANTS.values()},
+                          "skill.policy-proof.check": prove})
+    undecided = lambda packet: decision("unknown", [], "unresolved", "No captured code reads the policy.")
+    report, folder = review(SAMPLE, tmp_path, reviewer(undecided, rules), spec_paths="*.md")
+    kept, broken = report["results"]  # In the order of the specification.
+    assert (broken["status"], broken["base"]["status"], broken["change"]) == ("fail", "pass", "regression")
+    assert (broken["evidence"][0]["path"], broken["evidence"][0]["start_line"]) == ("policy.json", 2)
+    # The proof reads the policy and not the code that uses it, so a rule that it upholds stays open.
+    assert (kept["status"], kept["proof"]["status"]) == ("unknown", "holds")
+    assert report["summary"] == {"pass": 0, "fail": 1, "unknown": 1} and report["verdict"] == "FAIL"
+    fix, still_open = (folder / "review-summary.md").read_text().split("**Still open**")
+    assert f"New regression: {rules[0]}" in fix and rules[0] not in still_open and rules[1] in still_open
+
+
+def test_a_reworded_access_rule_is_proved_from_its_source_line_unless_it_says_more(tmp_path, monkeypatch):
+    lines = {"A reviewer must not archive a draft.": "The software must not allow a reviewer to archive a draft.",
+             "A reviewer may read a draft.": "The software may allow a reviewer to read a draft during a freeze."}
+    asked = answers(monkeypatch, {**{grant: {"status": "unavailable", "reason": "Not in this test."} for grant in GRANTS.values()},
+                                  "skill.policy-proof.check": prove})
+    script = reviewer(lambda packet: decision("unknown", [], "unresolved", "No captured code reads the policy."), list(lines))
+
+    def service(op, args):
+        answer = script(op, args)
+        if op == "model.generate-json" and "numbered_lines" in args[1]:
+            for rule in answer["rules"]:
+                rule["statement"] = lines[rule["statement"]]
+        return answer
+
+    report, folder = review(SAMPLE, tmp_path, service, spec_paths="*.md")
+    kept, broken = report["results"]
+    assert (broken["status"], broken["change"], broken["proof"]["status"]) == ("fail", "regression", "violated")
+    assert kept["status"] == "unknown" and "proof" not in kept
+    assert {(r["roles"], r["access"], r["actions"]) for _, q in asked for r in q.get("rules") or []} == {("reviewer", "never", "archive")}
+    assert f"New regression: {list(lines.values())[0]}" in (folder / "review-summary.md").read_text()
 
 
 def test_a_recorded_result_is_reused_only_for_the_same_source(tmp_path, monkeypatch):
