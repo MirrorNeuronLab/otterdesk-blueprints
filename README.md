@@ -204,7 +204,7 @@ ordered taxonomy; each manifest references its category in `extensions/product.j
 
 | Blueprint | Category | Purpose |
 | --- | --- | --- |
-| [`general_computer_use`](general_computer_use/README.md) | Other | Computer Use: Mac tasks through a dedicated native helper, the system default LLM, 24 GB RAM and private Membrane navigation memory. |
+| [`general_computer_use`](general_computer_use/README.md) | Other | Computer Use: Mac tasks through a dedicated native helper, a small local screen model, a built-in safety check, 24 GB RAM and private Membrane navigation memory. |
 | [`gtm_advisor`](gtm_advisor/README.md) | Business | Turns one request into scored accounts, verified contacts and reviewed emails. Decisions use your MirrorNeuron model. The data, email and CRM provider is a mock. |
 | [`drug_discovery_research_assistant`](drug_discovery_research_assistant/README.md) | Research | Runs one discovery cycle, evaluates five distinct molecules, writes a review packet to `~/Downloads/drug-discovery-research-assistant`, and completes. |
 | [`ct_reader`](ct_reader/README.md) | Research | Experimental NVIDIA CT reader with Chat uploads and local NIfTI preview. Not for real diagnosis. Requires one NVIDIA GPU with 48 GiB memory. |

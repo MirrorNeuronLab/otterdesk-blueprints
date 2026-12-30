@@ -34,7 +34,7 @@ def conversation_events(monkeypatch):
 def domain(monkeypatch, conversation_events):
     monkeypatch.syspath_prepend(str(BLUEPRINT / "payloads"))
     modules = SimpleNamespace(**{name: importlib.import_module("domain." + name)
-        for name in ["intake", "solver", "engine", "reporting", "memory", "configuration", "conversation", "visual_memory"]})
+        for name in ["intake", "solver", "engine", "reporting", "memory", "configuration", "conversation", "visual_memory", "screen_model", "safety"]})
     monkeypatch.setattr(modules.visual_memory, "RuntimeEmbeddings", MemoryEmbeddings)
     return modules
 
@@ -113,18 +113,62 @@ class Desktop:
         return {}
 
 
-def model_actions(monkeypatch, domain, desktop, actions):
-    requests = []
-    queue = iter(actions)
+SCREEN_MODEL = "huggingface.co/prithivMLmods/Holo-3.1-4B-GGUF:Q4_K_M"
+
+
+def step(action, note=""):
+    """What the screen model returns for one internal action."""
+    call = {("tool_name" if key == "type" else key): value for key, value in action.items()}
+    if action["type"] == "done":
+        call = {"tool_name": "answer", "content": action["summary"], "evidence": action["evidence"]}
+    return {"note": note, "thought": "", "tool_call": call}
+
+
+def reply(value):
+    return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(value)}}]}
+
+
+def offered_tools(request):
+    schema = request["payload"]["response_format"]["json_schema"]["schema"]
+    return {tool["properties"]["tool_name"]["enum"][0]: tool for tool in schema["properties"]["tool_call"]["anyOf"]}
+
+
+def observation(request):
+    return json.loads(request["payload"]["messages"][-1]["content"][0]["text"].removeprefix("<observation>\n"))
+
+
+class Requests(list):
+    """Step and click-check requests, with result-check requests kept apart."""
+    def __init__(self):
+        super().__init__()
+        self.results = []
+
+
+def model_actions(monkeypatch, domain, desktop, actions, checks=(), results=None):
+    """Answer the model's requests in order. Without results, every second look confirms the claim."""
+    requests = Requests()
+    result_queue = iter(results) if results is not None else None
+    queue, looks = iter(actions), iter(checks)
     monkeypatch.setattr(domain.engine, "DesktopSession", lambda: desktop)
     def respond(block, request, **kwargs):
+        name = request["payload"]["response_format"]["json_schema"]["name"]
+        if name.startswith("result_"):
+            requests.results.append(request)
+            if name == "result_question":
+                return reply({"question": "Is the message sent?", "expected": "Sent", "others": ["not sent"]})
+            if name == "result_reread":
+                return reply({"answer": "sent"})
+            return reply({"seen": "synthetic observation", "answer": "sent"} if result_queue is None else next(result_queue))
         requests.append(request)
-        assert request["model"] == request["payload"]["model"] == "vision"
+        assert request["model"] == request["payload"]["model"] == SCREEN_MODEL
         assert request["options"]["required_capabilities"] == ["image_input", "structured_output"]
-        value = {"action": next(queue)}
-        __import__("jsonschema").validate(value, request["payload"]["response_format"]["json_schema"]["schema"])
-        return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(value)}}]}
-    monkeypatch.setattr(domain.engine, "model_request", respond)
+        schema = request["payload"]["response_format"]["json_schema"]
+        if schema["name"] == "click_check":
+            return reply(next(looks))
+        value = step(next(queue))
+        __import__("jsonschema").validate(value, schema["schema"])
+        return reply(value)
+    monkeypatch.setattr(domain.screen_model, "model_request", respond)
     return requests
 
 
@@ -144,7 +188,7 @@ def test_sandboxed_workers_model_and_memory_contract():
     package = read_blueprint(BLUEPRINT)
     compiled = compile_blueprint(package).manifest
     assert package.manifest["name"] == "Computer Use"
-    assert package.manifest["version"] == "3.2.0"
+    assert package.manifest["version"] == "4.0.0"
     assert "general_computer_use" in json.loads((ROOT / "index.json").read_text())
     execution = package.document("execution")
     assert execution["requirements"]["os"] == "darwin"
@@ -152,8 +196,7 @@ def test_sandboxed_workers_model_and_memory_contract():
     assert execution["runtime"]["placement"]["must_run_local"] is True
     assert {"MN_LLM_PROVIDER", "MN_LLM_API_BASE"} <= set(execution["defaults"]["worker"]["with"]["pass_env"])
     llm = package.extension("mn.llm")
-    assert llm["model"] == "vision" and "provider" not in llm
-    assert llm["required_capabilities"] == ["image_input", "structured_output"]
+    assert llm["model"] == "default" and "provider" not in llm
     assert package.extension("mn.context")["text_memory"]["enabled"] is True
     nodes = compiled["agents"]["nodes"]
     assert not any(n.get("config", {}).get("runner_module") == "MirrorNeuron.Runner.OpenShell" for n in nodes)
@@ -279,43 +322,50 @@ def test_gmail_help_suspends_then_observes_and_completes_once(domain, monkeypatc
     assert "synthetic confidential" not in review
 
 
-def test_default_system_provider_is_used_for_vision(domain, monkeypatch, tmp_path):
-    block = context(tmp_path, step="solve_task")
-    block.environment = {"MN_LLM_PROVIDER": "litellm"}
-    request = {"task": TASK, "supervisor_instructions": [], "settings": block.config["computer_use"]}
-    desktop = Desktop()
-    requests = model_actions(monkeypatch, domain, desktop, [DONE])
-    domain.engine.decide(block, request, desktop.request({"type": "observe"}), {}, [], 0, 60)
-    assert requests[0]["options"]["provider"] == "litellm"
-    assert "api_key" not in json.dumps(requests)
-
-
-def test_screen_request_uses_the_provider_base_without_duplicating_its_version(domain, monkeypatch, tmp_path):
+@pytest.mark.parametrize("environment", [{}, {"MN_LLM_PROVIDER": "litellm", "MN_LLM_API_BASE": "https://provider.invalid/v1",
+                                               "MN_LLM_API_KEY": "synthetic-key"}])
+def test_the_screen_goes_only_to_the_local_model(domain, monkeypatch, tmp_path, environment):
+    """A provider configured for Chat must not receive screenshots."""
     from mn_sdk.model_access import runtime
-    from urllib.parse import urlsplit
 
     block = context(tmp_path, step="solve_task")
-    request = {"task": TASK, "supervisor_instructions": [], "settings": block.config["computer_use"]}
-    calls = []
+    block.environment = environment
+    request = {"task": TASK, "supervisor_instructions": [], "settings": domain.configuration.settings(block)}
+    prepared, calls = [], []
     def prepare(purpose, model, *args, **kwargs):
-        assert purpose == "llm" and model == "vision"
+        prepared.append(kwargs)
+        assert purpose == "llm" and model == SCREEN_MODEL
         assert kwargs["required_capabilities"] == ["image_input", "structured_output"]
-        return runtime.RuntimeModelBinding(purpose="llm", logical_model="vision", catalog_id="vision",
-            model="vision", runtime_model="vision", api_model="vision", provider="litellm",
-            api_base="https://provider.invalid/v1")
+        return runtime.RuntimeModelBinding(purpose="llm", logical_model=model, catalog_id=model, model=model,
+            runtime_model=model, api_model=model, provider="docker_model_runner", api_base="http://127.0.0.1:4000/v1")
     def send(http_request, **kwargs):
-        assert urlsplit(http_request.full_url).path == "/v1/chat/completions"
-        payload = json.loads(http_request.data)
-        assert payload["model"] == "vision"
-        image = payload["messages"][1]["content"][1]["image_url"]["url"]
-        assert image == "data:image/jpeg;base64," + base64.b64encode(b"synthetic screenshot").decode()
-        calls.append(payload)
-        return io.BytesIO(json.dumps({"choices": [{"finish_reason": "stop",
-            "message": {"content": json.dumps({"action": DONE})}}]}).encode())
+        assert http_request.full_url == "http://127.0.0.1:4000/v1/chat/completions"
+        assert "synthetic-key" not in json.dumps(dict(http_request.headers))
+        calls.append(json.loads(http_request.data))
+        return io.BytesIO(json.dumps(reply(step(DONE))).encode())
     monkeypatch.setattr(runtime, "ensure_runtime_model", prepare)
     monkeypatch.setattr(runtime.urllib.request, "urlopen", send)
-    assert domain.engine.decide(block, request, Desktop().request({"type": "observe"}), {}, [], 0, 60) == DONE
-    assert len(calls) == 1
+    decided, action = domain.screen_model.decide(block, request, Desktop().request({"type": "observe"}), {}, [], 0, 60)
+    assert action == DONE and decided == step(DONE)
+    [payload] = calls
+    assert payload["chat_template_kwargs"] == {"enable_thinking": False}
+    assert payload["messages"][-1]["content"][1]["image_url"]["url"] == (
+        "data:image/jpeg;base64," + base64.b64encode(b"synthetic screenshot").decode())
+    [kwargs] = prepared
+    assert kwargs["provider"] == "docker_model_runner" and kwargs["api_base"] == "auto"
+    # With these values the SDK selects its managed local runtime whatever the Chat provider is.
+    assert runtime._managed_runtime_enabled(provider=kwargs["provider"], api_base=kwargs["api_base"], env=environment)
+
+
+def test_setup_and_the_worker_name_the_same_screen_model(domain):
+    from mn_sdk.model_access.custom import resolve_requirement_entry
+    from mn_sdk.models.runtime import load_model_catalog, required_blueprint_models, resolve_model_entry
+    package = read_blueprint(BLUEPRINT)
+    definition = blueprint_definition(package)
+    needed = [resolve_requirement_entry(item, catalog=load_model_catalog(), catalog_resolver=resolve_model_entry)
+              for item in required_blueprint_models(definition, resolve_config(package).data)]
+    assert SCREEN_MODEL in {entry["id"] for entry in needed}
+    assert domain.screen_model.declaration() == definition["runtime"]["models"]["screen_control"]
 
 
 def test_safe_provider_error_is_published_without_dispatching_desktop_input(domain, monkeypatch, tmp_path, text_memory_transport):
@@ -323,7 +373,7 @@ def test_safe_provider_error_is_published_without_dispatching_desktop_input(doma
     model_actions(monkeypatch, domain, desktop, [])
     def unavailable(*args, **kwargs):
         raise domain.engine.RuntimeModelError("Runtime model request failed with HTTP 404.")
-    monkeypatch.setattr(domain.engine, "model_request", unavailable)
+    monkeypatch.setattr(domain.screen_model, "model_request", unavailable)
     store, _, _, published = execute(domain, tmp_path)
     assert published["status"] == "failed" and desktop.closed and not desktop.actions
     answer = store.read_bytes(published["artifacts"]["answer"]).decode()
@@ -337,7 +387,7 @@ def test_named_controls_use_a_fresh_frame_and_are_not_navigation_memory(domain, 
     requests = model_actions(monkeypatch, domain, desktop, [{"type": "activate_control", "control_id": "c1"}, DONE])
     store, _, _, published = execute(domain, tmp_path)
     assert published["status"] == "completed"
-    content = json.loads(requests[0]["payload"]["messages"][1]["content"][0]["text"])
+    content = observation(requests[0])
     assert content["visible_controls"] == desktop.controls
     assert desktop.actions == [{"type": "activate_control", "control_id": "c1", "frame_id": "1"}]
     assert store.read_path("result.json")["memory"]["navigation_records_retained"] == 0
@@ -349,12 +399,12 @@ def test_model_cannot_activate_a_control_omitted_from_its_observation(domain, mo
     desktop.controls = [{"control_id": "c1", "role": "AXButton", "label": "Compose", "editable": False},
                         {"control_id": "c2", "role": "AXButton", "label": "", "editable": False}]
     def ignore_schema(*args, **kwargs):
-        return {"choices": [{"message": {"content": json.dumps({"action": {"type": "activate_control", "control_id": "c2"}})}}]}
-    monkeypatch.setattr(domain.engine, "model_request", ignore_schema)
+        return {"choices": [{"message": {"content": json.dumps(step({"type": "activate_control", "control_id": "c2"}))}}]}
+    monkeypatch.setattr(domain.screen_model, "model_request", ignore_schema)
     block = context(tmp_path, step="solve_task")
     with pytest.raises(ValueError, match="not available in this observation"):
-        domain.engine.decide(block, {"task": TASK, "supervisor_instructions": [],
-            "settings": block.config["computer_use"]}, desktop.request({"type": "observe"}), {}, [], 0, 60)
+        domain.screen_model.decide(block, {"task": TASK, "supervisor_instructions": [],
+            "settings": domain.configuration.settings(block)}, desktop.request({"type": "observe"}), {}, [], 0, 60)
     assert not desktop.actions
 
 
@@ -383,16 +433,15 @@ def test_admitted_app_scope_is_frozen_with_the_task(domain, tmp_path):
 def test_app_scope_prevents_input_or_completion_in_another_app(domain, monkeypatch, tmp_path, action):
     desktop = Desktop()
     def ignore_schema(block, request, **kwargs):
-        variants = request["payload"]["response_format"]["json_schema"]["schema"]["properties"]["action"]["anyOf"]
-        offered = {v["properties"]["type"]["enum"][0]: v for v in variants}
+        offered = offered_tools(request)
         assert set(offered) == {"launch_app", "wait", "ask_user"}
         assert offered["launch_app"]["properties"]["bundle_id"]["enum"] == ["com.google.Chrome"]
-        return {"choices": [{"message": {"content": json.dumps({"action": action})}}]}
-    monkeypatch.setattr(domain.engine, "model_request", ignore_schema)
+        return {"choices": [{"message": {"content": json.dumps(step(action))}}]}
+    monkeypatch.setattr(domain.screen_model, "model_request", ignore_schema)
     block = context(tmp_path, step="solve_task")
     with pytest.raises(ValueError, match="outside this run's app scope"):
-        domain.engine.decide(block, {"task": TASK, "supervisor_instructions": [],
-            "target_app_bundle_id": "com.google.Chrome", "settings": block.config["computer_use"]},
+        domain.screen_model.decide(block, {"task": TASK, "supervisor_instructions": [],
+            "target_app_bundle_id": "com.google.Chrome", "settings": domain.configuration.settings(block)},
             desktop.request({"type": "observe"}), {}, [], 0, 60)
     assert not desktop.actions
 
@@ -414,20 +463,18 @@ def test_app_scope_allows_controls_after_activating_the_target_app(domain, monke
     assert result["status"] == "completed"
     assert [a["type"] for a in desktop.actions] == ["launch_app", "activate_control"]
     assert json.loads(requests[0]["payload"]["messages"][1]["content"])["target_app_bundle_id"] == "com.google.Chrome"
-    offered = requests[0]["payload"]["response_format"]["json_schema"]["schema"]["properties"]["action"]["anyOf"]
-    kinds = {value["properties"]["type"]["enum"][0] for value in offered}
+    kinds = set(offered_tools(requests[0]))
     assert not {"open_url", "launch_app"} & kinds
 
 
 def test_model_cannot_reactivate_an_already_scoped_app(domain, monkeypatch, tmp_path):
     desktop = Desktop()
-    monkeypatch.setattr(domain.engine, "model_request", lambda *args, **kwargs: {
-        "choices": [{"message": {"content": json.dumps({
-            "action": {"type": "launch_app", "bundle_id": "com.apple.Safari"}})}}]})
+    monkeypatch.setattr(domain.screen_model, "model_request", lambda *args, **kwargs: {
+        "choices": [{"message": {"content": json.dumps(step({"type": "launch_app", "bundle_id": "com.apple.Safari"}))}}]})
     block = context(tmp_path, step="solve_task")
     with pytest.raises(ValueError, match="outside this run's app scope"):
-        domain.engine.decide(block, {"task": TASK, "supervisor_instructions": [],
-            "target_app_bundle_id": "com.apple.Safari", "settings": block.config["computer_use"]},
+        domain.screen_model.decide(block, {"task": TASK, "supervisor_instructions": [],
+            "target_app_bundle_id": "com.apple.Safari", "settings": domain.configuration.settings(block)},
             desktop.request({"type": "observe"}), {}, [], 0, 60)
     assert not desktop.actions
 
@@ -488,16 +535,16 @@ def test_actual_help_reply_is_present_as_a_user_message(domain, monkeypatch, tmp
     captured = []
     def respond(block, request, **kwargs):
         captured.append(request)
-        return {"choices": [{"message": {"content": json.dumps({"action": DONE})}}]}
-    monkeypatch.setattr(domain.engine, "model_request", respond)
+        return {"choices": [{"message": {"content": json.dumps(step(DONE))}}]}
+    monkeypatch.setattr(domain.screen_model, "model_request", respond)
     block = context(tmp_path, step="solve_task")
-    domain.engine.decide(block, {"task": TASK, "supervisor_instructions": [],
-        "settings": block.config["computer_use"]}, Desktop().request({"type": "observe"}), {},
+    domain.screen_model.decide(block, {"task": TASK, "supervisor_instructions": [],
+        "settings": domain.configuration.settings(block)}, Desktop().request({"type": "observe"}), {},
         [{"question": "Is Gmail ready?", "user_reply": "Ready; Gmail and Compose are fully visible"}], 1, 60)
     messages = captured[0]["payload"]["messages"]
-    assert any(m["role"] == "user" and m["content"] ==
-        "Supervisor reply to that question: Ready; Gmail and Compose are fully visible" for m in messages)
-    assert messages[-1]["content"][-1]["type"] == "image_url"
+    assert any(m["role"] == "user" and
+        "Supervisor reply to that question: Ready; Gmail and Compose are fully visible" in m["content"] for m in messages)
+    assert messages[-1]["content"][1]["type"] == "image_url"
 
 
 def test_answered_help_is_not_requested_again_without_progress(domain, monkeypatch, tmp_path, text_memory_transport, conversation_events):
@@ -516,27 +563,25 @@ def test_typing_is_not_offered_or_accepted_without_an_editable_target(domain, mo
     frame["text_field_focused"] = False
     frame["controls"] = [dict(c, editable=False) for c in frame["controls"]]
     def ignore_schema(block, request, **kwargs):
-        variants = request["payload"]["response_format"]["json_schema"]["schema"]["properties"]["action"]["anyOf"]
-        assert "type_text" not in {value["properties"]["type"]["enum"][0] for value in variants}
-        return {"choices": [{"message": {"content": json.dumps({"action": {"type": "type_text", "control_id": "c1", "text": "Do not type"}})}}]}
-    monkeypatch.setattr(domain.engine, "model_request", ignore_schema)
+        assert "type_text" not in offered_tools(request)
+        return {"choices": [{"message": {"content": json.dumps(step({"type": "type_text", "control_id": "c1", "text": "Do not type"}))}}]}
+    monkeypatch.setattr(domain.screen_model, "model_request", ignore_schema)
     block = context(tmp_path, step="solve_task")
     with pytest.raises(ValueError, match="not editable in this observation"):
-        domain.engine.decide(block, {"task": TASK, "supervisor_instructions": [],
-            "settings": block.config["computer_use"]}, frame, {}, [], 0, 60)
+        domain.screen_model.decide(block, {"task": TASK, "supervisor_instructions": [],
+            "settings": domain.configuration.settings(block)}, frame, {}, [], 0, 60)
     assert not desktop.actions
 
 
 @pytest.mark.parametrize("target", ["c2", "c99"])
 def test_typing_rejects_noneditable_or_stale_control_ids(domain, monkeypatch, tmp_path, target):
     desktop = Desktop()
-    monkeypatch.setattr(domain.engine, "model_request", lambda *args, **kwargs: {
-        "choices": [{"message": {"content": json.dumps({
-            "action": {"type": "type_text", "control_id": target, "text": "test"}})}}]})
+    monkeypatch.setattr(domain.screen_model, "model_request", lambda *args, **kwargs: {
+        "choices": [{"message": {"content": json.dumps(step({"type": "type_text", "control_id": target, "text": "test"}))}}]})
     block = context(tmp_path, step="solve_task")
     with pytest.raises(ValueError, match="not editable in this observation"):
-        domain.engine.decide(block, {"task": TASK, "supervisor_instructions": [],
-            "settings": block.config["computer_use"]}, desktop.request({"type": "observe"}), {}, [], 0, 60)
+        domain.screen_model.decide(block, {"task": TASK, "supervisor_instructions": [],
+            "settings": domain.configuration.settings(block)}, desktop.request({"type": "observe"}), {}, [], 0, 60)
     assert not desktop.actions
 
 
@@ -547,8 +592,8 @@ def test_targeted_typing_is_offered_before_the_target_has_focus(domain, monkeypa
     action = {"type": "type_text", "control_id": "c1", "text": "test"}
     model_actions(monkeypatch, domain, desktop, [action])
     block = context(tmp_path, step="solve_task")
-    assert domain.engine.decide(block, {"task": TASK, "supervisor_instructions": [],
-        "settings": block.config["computer_use"]}, frame, {}, [], 0, 60) == action
+    assert domain.screen_model.decide(block, {"task": TASK, "supervisor_instructions": [],
+        "settings": domain.configuration.settings(block)}, frame, {}, [], 0, 60)[1] == action
 
 
 def test_send_is_followed_by_observation_only_verification(domain, monkeypatch, tmp_path, text_memory_transport):
@@ -557,18 +602,17 @@ def test_send_is_followed_by_observation_only_verification(domain, monkeypatch, 
     requests = model_actions(monkeypatch, domain, desktop, [{"type": "activate_control", "control_id": "c2"}, DONE])
     store, _, _, result = execute(domain, tmp_path)
     assert result["status"] == "completed" and len(desktop.actions) == 1
-    variants = requests[-1]["payload"]["response_format"]["json_schema"]["schema"]["properties"]["action"]["anyOf"]
-    assert {v["properties"]["type"]["enum"][0] for v in variants} == {"wait", "ask_user", "done"}
+    assert set(offered_tools(requests[-1])) == {"wait", "ask_user", "answer"}
     assert store.read_path("computer-use-audit.json")["actions"][0]["commit_check"] is True
 
 
 def test_another_input_cannot_bypass_commit_verification(domain, monkeypatch, tmp_path):
-    monkeypatch.setattr(domain.engine, "model_request", lambda *args, **kwargs: {
-        "choices": [{"message": {"content": json.dumps({"action": {"type": "type_text", "control_id": "c1", "text": "Send"}})}}]})
+    monkeypatch.setattr(domain.screen_model, "model_request", lambda *args, **kwargs: {
+        "choices": [{"message": {"content": json.dumps(step({"type": "type_text", "control_id": "c1", "text": "Send"}))}}]})
     block = context(tmp_path, step="solve_task")
     with pytest.raises(ValueError, match="blocked while checking"):
-        domain.engine.decide(block, {"task": TASK, "supervisor_instructions": [], "verify_commit": True,
-            "settings": block.config["computer_use"]}, Desktop().request({"type": "observe"}), {}, [], 0, 60)
+        domain.screen_model.decide(block, {"task": TASK, "supervisor_instructions": [], "verify_commit": True,
+            "settings": domain.configuration.settings(block)}, Desktop().request({"type": "observe"}), {}, [], 0, 60)
 
 
 def test_rejected_typing_is_not_replayed_before_the_model_focuses_a_field(domain, monkeypatch, tmp_path, text_memory_transport):
@@ -626,7 +670,7 @@ def test_deployed_block_bindings_accept_task_and_publish_without_exporting_scree
     store = CommittedJsonStore(tmp_path / "run")
     published = store.read(previous)
     assert published["status"] == "completed" and len(desktop.actions) == 1
-    received = json.loads(requests[0]["payload"]["messages"][1]["content"][0]["text"])
+    received = json.loads(requests[0]["payload"]["messages"][1]["content"])
     assert received["task"] == (override_task or TASK)
     assert store.read_path("result.json")["memory"]["status"] == "updated"
     from mn_sdk.integrations.block_publication_files import verified_files
@@ -868,18 +912,36 @@ def test_missing_or_foreign_reply_cannot_resume_control(domain, monkeypatch, tmp
     assert not desktop.actions
 
 
+CLICK = {"type": "click", "element": "gear icon", "x": 500, "y": 250}
+
+
 @pytest.mark.parametrize("value", [
-    {"type": "click", "x": True, "y": 0}, {"type": "click", "x": 2, "y": 0},
-    {"type": "scroll", "x": .5, "y": .5, "amount": 1.5}, {"type": "shell", "command": "anything"},
+    {**CLICK, "x": True}, {**CLICK, "x": 1001}, {**CLICK, "y": -1}, {**CLICK, "x": 0.5}, {**CLICK, "element": " "},
+    {"type": "click", "x": 1, "y": 1}, {"type": "scroll", "x": 5, "y": 5, "amount": 1.5},
+    {"type": "scroll", "x": 5, "y": 5, "amount": 0}, {"type": "scroll", "x": 5, "y": 5, "amount": 11},
+    {"type": "shell", "command": "anything"},
     {"type": "type_text", "control_id": "c1", "text": "x", "extra": "bad"}, {"type": "key", "key": "cmd+exec"},
     {"type": "open_url", "url": "file:///etc/passwd"}, {"type": "open_url", "url": "https://u:p@example.com"},
+    {"type": "open_url", "url": "https://[broken"},
     {"type": "done", "summary": "Done", "evidence": ""},
     {"type": "activate_control", "control_id": "foreign"},
     {"type": "wait", "seconds": False}, {"type": "wait", "seconds": 0},
 ])
 def test_malformed_model_tools_fail_before_native_dispatch(domain, value):
-    with pytest.raises(ValueError):
-        domain.engine.action_value({"choices": [{"message": {"content": json.dumps({"action": value})}}]})
+    with pytest.raises(domain.screen_model.RejectedStep):
+        domain.screen_model.step_value(reply(step(value)))
+
+
+@pytest.mark.parametrize("response", [{}, {"choices": []}, reply({"tool_call": {}}), reply([]),
+    {"choices": [{"message": {"content": "not json"}}]},
+    {"choices": [{"finish_reason": "length", "message": {"content": json.dumps(step(DONE))}}]}])
+def test_incomplete_model_replies_are_refused(domain, response):
+    with pytest.raises(domain.screen_model.RejectedStep):
+        domain.screen_model.step_value(response)
+
+
+def test_screen_coordinates_are_converted_to_the_native_range(domain):
+    assert domain.screen_model.step_value(reply(step(CLICK)))[1] == {"type": "click", "element": "gear icon", "x": .5, "y": .25}
 
 
 def test_supervisor_rules_are_frozen_and_forgetting_affects_next_run(domain, tmp_path):
@@ -1029,7 +1091,7 @@ def test_failed_tasks_do_not_publish_buffered_visual_lessons(domain, monkeypatch
     desktop = Desktop()
     model_actions(monkeypatch, domain, desktop, [
         {"type": "type_text", "control_id": "c1", "text": "synthetic text"},
-        {"type": "open_url", "url": "http://not-allowed.example"}])
+        *[{"type": "open_url", "url": "http://not-allowed.example"}] * 3])
     _, _, _, result = execute(domain, tmp_path)
     assert result["status"] == "failed"
     assert not list((tmp_path / "job-one").rglob("*.jpg"))
