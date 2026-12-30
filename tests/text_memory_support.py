@@ -16,6 +16,7 @@ class MemoryService:
         self.metadata = {}
         self.calls = []
         self.source_units = {}
+        self.vectors = {}
 
     def client(self, job_id, run_id, principal, **kwargs):
         service = self
@@ -65,6 +66,7 @@ class MemoryService:
                     units[source_id] = values
                     return {'source_id':catalog_id}
                 if operation == 'source_unit_vectors':
+                    service.vectors.update({v['unit_id']: v['values'] for v in request['vectors']})
                     return {'indexed_vectors':len(request['vectors'])}
                 if operation == 'discover_source_units':
                     plan = request['request']; words = set(re.findall(r'\w+', plan['query'].casefold()))
@@ -78,6 +80,14 @@ class MemoryService:
                             if score:
                                 ranked.append((score, unit))
                     ranked.sort(key=lambda row:(-row[0], row[1]['source_id'], row[1]['start_byte']))
+                    if 'query_vector' in plan:
+                        # The engine orders semantic candidates by cosine similarity but returns the rank as score.
+                        def cosine(unit):
+                            a, b = plan['query_vector'], service.vectors.get(unit['unit_id'], [])
+                            size = (sum(x * x for x in a) * sum(x * x for x in b)) ** .5
+                            return sum(x * y for x, y in zip(a, b)) / size if size else 0.
+                        ranked.sort(key=lambda row: -cosine(row[1]))
+                        ranked = [(score, {**unit, 'score': 1 / rank}) for rank, (score, unit) in enumerate(ranked, 1)]
                     found = [u for _,u in ranked[:plan['limit']]]
                     return {'status':'ready' if found else 'not_found_in_searched_scope',
                             'candidates':found, 'unresolved':[], 'witness':{'fixture_witness':'unit transport only'}}
@@ -101,6 +111,12 @@ class MemoryService:
                 return {'text': files[source_id], 'revision': digest(files[source_id]), 'body_offset': 0,
                         'metadata': metadata.get(source_id, {}),
                         'source_is_current': True, 'dependency_status': 'valid'}
+
+            def delete(self, source_id, *, event_id, expected_version):
+                assert source_id.startswith('job:') and digest(job_files[source_id]) == expected_version
+                del job_files[source_id]
+                service.calls.append(('delete', source_id, self._scope))
+                return {'source_id': source_id, 'deleted': True}
 
             def compile_evidence(self, request):
                 files, metadata = visible()

@@ -4,6 +4,7 @@ import copy
 import importlib
 import io
 import json
+import math
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -45,13 +46,20 @@ class MemoryEmbeddings:
     def __init__(self, model="embeddinggemma-2", **kwargs):
         self.model, self.images, self.queries = model, [], []
 
+    @staticmethod
+    def vector(media):
+        """Pictures named place-N look different from each other; every other picture looks alike."""
+        name = media.data.decode()
+        angle = int(name.split("-")[1]) * 0.6 if name.startswith("place-") else 0.
+        return [math.cos(angle), math.sin(angle)]
+
     def embed_media(self, media):
         self.images.append(media)
-        return {"vector": [1., 0.], **self.metadata}
+        return {"vector": self.vector(media), **self.metadata}
 
     def embed_query(self, media):
         self.queries.append(media)
-        return {"vector": [1., 0.], **self.metadata}
+        return {"vector": self.vector(media), **self.metadata}
 
 
 def visual_owner(domain, tmp_path, *, run="run-one", job="job-one", config=None):
@@ -188,7 +196,7 @@ def test_sandboxed_workers_model_and_memory_contract():
     package = read_blueprint(BLUEPRINT)
     compiled = compile_blueprint(package).manifest
     assert package.manifest["name"] == "Computer Use"
-    assert package.manifest["version"] == "4.0.0"
+    assert package.manifest["version"] == "4.1.0"
     assert "general_computer_use" in json.loads((ROOT / "index.json").read_text())
     execution = package.document("execution")
     assert execution["requirements"]["os"] == "darwin"
@@ -981,11 +989,105 @@ def test_visual_memory_indexes_original_images_and_recalls_across_runs(domain, t
     assert packet["matches"][0]["field_hints"] == [{"role": "AXTextField", "label": "Test control 1"}]
     assert packet["matches"][0]["source_run_id"] == "run-one"
     assert later.embeddings.queries == [MediaInput(b"synthetic screenshot", "image/jpeg")]
-    assert not later.embeddings.images and not receipt["reused_layout_query"]
+    # The stored picture is encoded once more to compare it; Membrane returns only a rank.
+    assert len(later.embeddings.images) == 1 and not receipt["reused_layout_query"]
     later.recall({**frame, "image_base64": base64.b64encode(b"changed text in the same UI layout").decode()})
     assert len(later.embeddings.queries) == 1
-    assert "control_id" not in json.dumps(packet) and "must-not-store-this" not in json.dumps(packet)
+    assert "must-not-store-this" not in json.dumps(packet)
     later.close()
+
+
+def lessons(owner):
+    return [row["route"]["steps"] for row in owner.store.entries()]
+
+
+def test_visual_memory_offers_past_steps_with_their_current_control(domain, tmp_path, text_memory_transport):
+    owner = visual_owner(domain, tmp_path)
+    frame = Desktop().request({"type": "observe"})
+    owner.capture(frame, {"type": "type_text", "control_id": "c1", "text": "must-not-store-this"}, teach=True)
+    owner.capture(frame, {"type": "activate_control", "control_id": "c2"}, teach=True)
+    owner.capture(frame, {"type": "click", "element": "Next arrow", "x": .5, "y": .25}, teach=True)
+    owner.capture(frame, {"type": "activate_control", "control_id": "c3"})
+    owner.remember(visual_request(owner), completed=True)
+    owner.close()
+    stored = owner.store.path.read_text()
+    assert "must-not-store-this" not in stored and "control_id" not in stored and "Test control 3" not in stored and "0.25" not in stored
+    later = visual_owner(domain, tmp_path, run="run-two")
+    moved = {**frame, "controls": [{**item, "control_id": "new-" + item["control_id"]} for item in frame["controls"]]}
+    for current, prefix in [(frame, ""), (moved, "new-")]:
+        # The second query reuses the search result, yet names the control IDs of its own frame.
+        steps = later.recall(current)[0]["matches"][0]["steps"]
+        assert [step.get("control_id") for step in steps] == [prefix + "c1", prefix + "c2", None]
+    assert len(later.embeddings.queries) == 1
+    # A similar screen without that control gets no step that points at it.
+    other = {**frame, "controls": frame["controls"][:1]}
+    assert [step["tool"] for step in later.recall(other)[0]["matches"][0]["steps"]] == ["type_text", "click"]
+    twins = {**frame, "controls": [*frame["controls"], {**frame["controls"][1], "control_id": "c9"}]}
+    assert "c2" not in json.dumps(later.recall(twins)[0]) and "c9" not in json.dumps(later.recall(twins)[0])
+    later.close()
+
+
+def test_visual_memory_drops_a_step_that_changed_nothing(domain, tmp_path, text_memory_transport):
+    owner = visual_owner(domain, tmp_path)
+    frame = Desktop().request({"type": "observe"})
+    owner.capture(frame, {"type": "activate_control", "control_id": "c2"}, teach=True)
+    owner.unlearn_last()
+    owner.unlearn_last()
+    owner.capture(frame, {"type": "activate_control", "control_id": "c3"}, teach=True)
+    owner.remember(visual_request(owner), completed=True)
+    assert [[step["label"] for step in steps] for steps in lessons(owner)] == [["Test control 3"]]
+    owner.close()
+
+
+def test_screens_without_named_controls_are_told_apart_by_their_picture(domain, tmp_path, text_memory_transport):
+    owner = visual_owner(domain, tmp_path)
+    plain = [{**Desktop().request({"type": "observe"}), "controls": [], "image_base64": base64.b64encode(data).decode()} for data in (b"one", b"two")]
+    for index, frame in enumerate(plain):
+        owner.capture(frame, {"type": "click", "element": f"Icon {index}", "x": .5, "y": .5}, teach=True)
+    assert owner.remember(visual_request(owner), completed=True)["images_learned"] == 2
+    owner.embeddings.queries.clear()
+    for frame in plain:
+        owner.recall(frame)
+    assert len(owner.embeddings.queries) == 2
+    owner.close()
+
+
+def test_a_repeated_task_does_not_fill_visual_memory(domain, tmp_path, text_memory_transport):
+    frame = Desktop().request({"type": "observe"})
+    for index, run in enumerate(["run-one", "run-two"]):
+        owner = visual_owner(domain, tmp_path, run=run)
+        owner.capture({**frame, "image_base64": base64.b64encode(f"pixels {index}".encode()).decode()},
+                      {"type": "activate_control", "control_id": "c2"}, teach=True)
+        result = owner.remember(visual_request(owner), completed=True)
+        assert (result["images_learned"], result["states_known"]) == ((1, 0) if index == 0 else (0, 1))
+        owner.close()
+    assert len(owner.store.entries()) == 1
+
+
+def test_screens_saved_before_steps_existed_still_work(domain, tmp_path, text_memory_transport):
+    owner = visual_owner(domain, tmp_path)
+    frame = Desktop().request({"type": "observe"})
+    owner.capture(frame)
+    owner.store.reserve(next(iter(owner.states.values())), run_id="run-one", observed_at=1.0)
+    saved = json.loads(owner.store.path.read_text())
+    old = saved["entries"][0]
+    del old["route"]
+    old["id"] = owner.store.identify(old)
+    owner.store.path.write_text(json.dumps(saved))
+    assert owner.recall(frame)[0]["matches"][0]["steps"] == []
+    owner.close()
+
+
+def test_only_safe_steps_of_a_completed_task_are_taught(domain, monkeypatch, tmp_path, text_memory_transport):
+    desktop = Desktop()
+    desktop.controls[2]["label"] = "Send"
+    model_actions(monkeypatch, domain, desktop, [
+        {"type": "activate_control", "control_id": "c2"}, {"type": "activate_control", "control_id": "c3"}, DONE])
+    capture, taught = domain.visual_memory.VisualMemory.capture, []
+    monkeypatch.setattr(domain.visual_memory.VisualMemory, "capture",
+        lambda self, frame, action=None, *, teach=False: (taught.append((action or {}).get("control_id") if teach else None), capture(self, frame, action, teach=teach))[1])
+    execute(domain, tmp_path)
+    assert taught[0] == "c2" and "c3" not in taught
 
 
 def test_visual_memory_never_crosses_job_or_app_boundaries(domain, tmp_path, text_memory_transport):
@@ -1070,21 +1172,154 @@ def test_visual_index_failure_is_pending_and_recoverable_without_desktop_replay(
     owner.close()
     later = visual_owner(domain, tmp_path, run="run-two")
     assert later.recall(frame)[0]["status"] == "ready"
-    assert len(later.embeddings.images) == 1
+    assert later.store.entries()[0]["model_identity"] and len(later.embeddings.images) == 2
     later.close()
 
 
-def test_visual_memory_capacity_is_explicit_and_does_not_delete_prior_images(domain, tmp_path, text_memory_transport):
-    config = resolve_config(read_blueprint(BLUEPRINT)).data
-    config["visual_memory"]["max_images"] = 1
-    owner = visual_owner(domain, tmp_path, config=config)
-    frame = Desktop().request({"type": "observe"})
-    owner.capture(frame)
-    owner.capture({**frame, "bundle_id": "com.google.Chrome", "image_base64": base64.b64encode(b"other pixels").decode()})
+def place(name, control="c2", app="com.apple.Safari"):
+    """A screen and the step that worked there. Its layout differs from every other name's."""
+    frame = {**Desktop().request({"type": "observe"}), "bundle_id": app, "image_base64": base64.b64encode(name.encode()).decode()}
+    frame["controls"] = [*frame["controls"], {"control_id": "c4", "role": "AXStaticText", "label": name}]
+    return frame, {"type": "activate_control", "control_id": control}
+
+
+def learn(domain, tmp_path, run, screens, *, at=None, config=None, recall=False):
+    owner = visual_owner(domain, tmp_path, run=run, config=config)
+    if at is not None:
+        owner.block.wall_time = lambda: at
+    for frame, action in screens:
+        if recall:
+            owner.recall(frame)
+        owner.capture({**frame, "observed_at": owner.block.wall_time()}, action, teach=True)
     result = owner.remember(visual_request(owner), completed=True)
-    assert result["status"] == "capacity_reached" and result["states_skipped"] == 1
-    assert len(owner.store.entries()) == len(list((owner.store.root / "images").glob("*.jpg"))) == 1
+    rows, files = owner.store.entries(), list((owner.store.root / "images").glob("*.jpg"))
+    assert not owner.store.removing() and {path.stem for path in files} == {row["media"]["sha256"] for row in rows}
     owner.close()
+    return result, rows
+
+
+def limited(**limits):
+    config = resolve_config(read_blueprint(BLUEPRINT)).data
+    config["visual_memory"].update(limits)
+    return config
+
+
+def test_a_full_visual_memory_replaces_its_least_useful_screen(domain, tmp_path, text_memory_transport):
+    config, day = limited(max_images=2), 86400
+    learn(domain, tmp_path, "run-1", [place("place-0")], at=1 * day, config=config)
+    learn(domain, tmp_path, "run-2", [place("place-1")], at=2 * day, config=config)
+    # Following the recalled step again makes the older screen the more useful one.
+    result, rows = learn(domain, tmp_path, "run-3", [place("place-0")], at=3 * day, config=config, recall=True)
+    assert result["states_known"] == 1 and sorted(row["usage"]["count"] for row in rows) == [1, 2]
+    result, rows = learn(domain, tmp_path, "run-4", [place("place-2")], at=4 * day, config=config)
+    assert result["images_removed"] == 1 and result["stored_states"] == 2 and result["status"] == "updated"
+    assert {row["run_id"] for row in rows} == {"run-1", "run-4"}
+    assert [call[0] for call in text_memory_transport.calls].count("delete") == 1
+
+
+def test_visual_memory_stays_bounded_over_many_runs(domain, tmp_path, text_memory_transport):
+    config = limited(max_images=3, max_bytes=1024)
+    for index in range(12):
+        result, rows = learn(domain, tmp_path, f"run-{index}", [place(f"place-{index}"), place(f"place-{index}", "c3")],
+                             at=index * 86400, config=config)
+        assert len(rows) <= 3 and result["states_skipped"] == 0
+    # Byte limits hold on their own too.
+    result, rows = learn(domain, tmp_path, "run-big", [place("place-5-" + "x" * 700)], at=13 * 86400, config=config)
+    assert sum(row["media"]["size_bytes"] for row in rows) <= 1024 and result["images_learned"] == 1
+
+
+def test_repeat_views_of_a_place_merge_and_variants_are_capped(domain, tmp_path, text_memory_transport):
+    first, _ = learn(domain, tmp_path, "run-1", [place("inbox with 3 mails")])
+    again, rows = learn(domain, tmp_path, "run-2", [place("inbox with 9 mails")])
+    assert first["images_learned"] == 1 and again["images_learned"] == 0 and again["states_known"] == 1 and len(rows) == 1
+    for index in range(5):
+        frame, action = place(f"inbox variant {index}")
+        frame["controls"][1]["label"] = f"Open mail {index}"
+        _, rows = learn(domain, tmp_path, f"run-v{index}", [(frame, action)])
+    assert len(rows) == domain.visual_memory.MAX_PER_PLACE
+
+
+def test_total_learning_is_limited_while_recall_continues(domain, tmp_path, text_memory_transport):
+    config = limited(max_images=2, max_lifetime_images=3)
+    results = [learn(domain, tmp_path, f"run-{index}", [place(f"place-{index}")], at=index * 86400, config=config)[0] for index in range(5)]
+    assert [result["images_learned"] for result in results] == [1, 1, 1, 0, 0]
+    assert results[-1]["status"] == "capacity_reached" and results[-1]["stored_states"] == 2
+    owner = visual_owner(domain, tmp_path, run="run-last", config=config)
+    assert owner.recall(place("place-2")[0])[0]["status"] == "ready"
+    owner.close()
+
+
+def test_unused_screens_expire(domain, tmp_path, text_memory_transport):
+    learn(domain, tmp_path, "run-1", [place("place-0")], at=86400)
+    result, rows = learn(domain, tmp_path, "run-2", [place("place-1")], at=100 * 86400)
+    assert result["images_removed"] == 1 and [row["run_id"] for row in rows] == ["run-2"]
+
+
+def test_an_interrupted_removal_finishes_later_and_is_never_recalled(domain, tmp_path, text_memory_transport):
+    frame, action = place("place-0")
+    learn(domain, tmp_path, "run-1", [(frame, action)])
+    owner = visual_owner(domain, tmp_path, run="run-2")
+    row = owner.store.entries()[0]
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("memory service unavailable")
+    delete, owner.session.client.delete = owner.session.client.delete, unavailable
+    with pytest.raises(RuntimeError):
+        owner._remove([row])
+    assert owner.store.removing() and owner.recall(frame)[0]["status"] == "empty"
+    # The source can already be gone when a crash hits between the two deletions.
+    delete("job:" + owner._source(row), event_id="x", expected_version=row["catalog"]["sources"][0]["revision"])
+    owner.close()
+    result, rows = learn(domain, tmp_path, "run-3", [(frame, action)])
+    assert result["images_learned"] == 1 and len(rows) == 1
+
+
+def test_a_screen_that_only_looks_a_little_alike_gives_no_hint(domain, tmp_path, text_memory_transport):
+    learn(domain, tmp_path, "run-1", [place("place-0")])
+    owner = visual_owner(domain, tmp_path, run="run-2")
+    packet, _ = owner.recall(place("place-1")[0])
+    assert packet["status"] == "no_match" and not packet["matches"]
+    owner.close()
+
+
+def test_recalled_steps_reach_the_model_with_the_goal_they_served(domain, monkeypatch, tmp_path, text_memory_transport):
+    class Changing(Desktop):
+        def request(self, action):
+            result = super().request(action)
+            if action["type"] == "observe":
+                result["image_base64"] = base64.b64encode(f"screen {self.frames}".encode()).decode()
+            return result
+    press = {"type": "activate_control", "control_id": "c2"}
+    model_actions(monkeypatch, domain, Changing(), [press, DONE])
+    execute(domain, tmp_path)
+    requests = model_actions(monkeypatch, domain, Changing(), [press, DONE])
+    execute(domain, tmp_path, run="run-two")
+    first = requests[0]["payload"]["messages"][-1]["content"][-1]["text"]
+    assert json.dumps(TASK[:160]) in first and 'activate_control c2 "Test control 2"' in first
+    # Membrane cannot erase, so the goal is only in the catalog that this Job can.
+    assert TASK[:40] not in json.dumps([text for (job, run), files in text_memory_transport.scopes.items() if run is None
+                                        for name, text in files.items() if "computer-visual" in name])
+    assert TASK[:40] not in json.dumps([value.get("upstream") for (job, run), values in text_memory_transport.metadata.items() if run is None
+                                        for name, value in values.items() if "computer-visual" in name])
+
+
+def test_goals_are_bounded_and_never_hold_secrets(domain, tmp_path, text_memory_transport):
+    for index, task in enumerate(["Open the report", "Read the report", "Print the report", "Share the report", "Use the password: hunter2hunter2"]):
+        owner = visual_owner(domain, tmp_path, run=f"run-{index}")
+        frame, action = place("place-0")
+        owner.capture(frame, action, teach=True)
+        owner.remember({**visual_request(owner), "task": task}, completed=True)
+        owner.close()
+    assert [row["goals"] for row in owner.store.entries()] == [["Share the report", "Print the report", "Read the report"]]
+
+
+def test_repeated_navigation_adds_no_membrane_records(domain, tmp_path, text_memory_transport):
+    counts = []
+    for index in range(4):
+        memory = domain.memory.NavigationMemory(context(tmp_path, run=f"run-{index}"))
+        memory.remember({"request_id": f"request-{index}", "admitted_at": 1700000000 + index}, {"com.apple.Safari": ["key cmd+l"]})
+        memory.close()
+        counts.append(len(text_memory_transport.scopes[("job-one", None)]))
+    assert counts == [2, 2, 2, 2]
 
 
 def test_failed_tasks_do_not_publish_buffered_visual_lessons(domain, monkeypatch, tmp_path, text_memory_transport):
