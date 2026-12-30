@@ -13,7 +13,7 @@ workflow ledger, not only displayed in the UI.
 | Graph | Shape | Used by |
 | --- | --- | --- |
 | `linear_four` | prepare → process → assess → publish | Mac Security Investigator |
-| `evidence_decision` | frame → gather → assess and compare in parallel → audit the comparison → review both → publish | Procurement Manager (Wasm) |
+| `evidence_decision` | frame → gather → assess and compare in parallel → audit the comparison → review both → publish | Procurement Manager |
 | `plan_fan_out_join`, `work_publish` | plan → research items in parallel → join; then write → publish | VC Assistant, all three versions |
 | `linear_three`, `bounded_child_rounds` | ordered preparation, then bounded rounds of child work | Litigation Analyst (Wasm) |
 | `verification_review` | admit → capture → check → report | The four software verifiers |

@@ -8,21 +8,20 @@ The local checkout contains 23 indexed blueprints. `index.json` is the catalog i
 | --- | --- | --- |
 | VC assistant | Company packet selection and all seven valuation formulas. Cost-to-Duplicate calls the separate scoring-framework component through WIT. | 21 Python workers use Docker or Native runner for input capture, job checkpoints, research, model-backed actor reviews and reports. |
 | VC assistant (Wasmtime) | All 22 workers are Rust WASI commands. Eleven pinned WIT dependencies cover document conversion, research, evidence, scoring, reporting and shared SDK blocks. | The host supplies admitted files, job knowledge and watch state, model access and the configured native skill providers. See [the workflow and Rust source](../vc_assistant/README.md). |
-| Procurement manager | A standalone Wasmtime step verifies the case evidence, evaluates the decimal decision policy and commits the result for review. | Eight Python workers use Docker or Native runner for intake, retrieval, comparison, approval and publication. The default manifest retains its GPU placement. |
 | General computer use | Each solver turn builds its allowed action schema in Wasm. Wasm also projects the saved answer and audit into the report. | Three Docker workers and a Native runner Mac companion. The installed permission owner and the run's desktop lease gate actual observation and input. |
 | Litigation analyst | All 11 workers run Rust WASI commands, including Core-managed investigation rounds and the approval gate. | The host supplies native model access, Membrane, admitted source capture and document/email conversion. No Python or Docker workflow worker is required. |
-| Procurement manager (Wasmtime) | All seven workers run the Rust procurement command with immutable case assessment and in-app review receipts. | The host supplies native model, document, public research and report services. |
+| Procurement manager | All seven workers run the Rust procurement command with immutable case assessment and in-app review receipts. | The host supplies native model, document, public research and report services. |
 | Mac security investigator | All four workers run the Rust inspection, temporal reconciliation, risk rating and report command. | The submitting Mac supplies the native posture, unified-log, temporal-graph and report providers. |
 | Software architecture advisor | A WIT export scores the captured structural facts and revision history. | Five Python workers use Docker or Native runner. One reviewer runs in OpenShell. The workflow retains the repository, graph, embedding and admitted read-only review services. |
 | GTM advisor (local package) | The plan check, account score and email layout run in Wasm. | One air-gapped Native worker calls the selected model and keeps local state. Its connector is an offline mock. |
 
-The Mac investigator and the GTM advisor have no Docker workers by default. The Python VC assistant, procurement manager and software architecture advisor also support Docker-free Python worker placement. From the root of a prepared blueprint checkout, select the local package and its driver with the updated SDK.
+The Mac investigator, the procurement manager and the GTM advisor have no Docker workers. The Python VC assistant and software architecture advisor also support Docker-free Python worker placement. From the root of a prepared blueprint checkout, select the local package and its driver with the updated SDK.
 
 ```sh
 mn blueprint run ./vc_assistant_docker --set skill_runtime.driver=native
 ```
 
-The Python VC assistant, procurement manager and software architecture advisor keep `docker_worker` as the default for existing deployments. Native runner installs the declared Python packages in a prepared worker environment. The browser, graph, OCR, model and OpenShell services retain their own installation and resource requirements. General computer use retains its isolated Docker solver because its Mac permission owner verifies the container identity.
+The Python VC assistant and software architecture advisor keep `docker_worker` as the default for existing deployments. Native runner installs the declared Python packages in a prepared worker environment. The browser, graph, OCR, model and OpenShell services retain their own installation and resource requirements. General computer use retains its isolated Docker solver because its Mac permission owner verifies the container identity.
 
 For the six embedded policies the Python worker calls the submitted Wasm library. The same exports can run under standalone Wasmtime or inside a prepared Docker or native Python environment. Install the SDK's `wasm` extra for an embedded policy. Use the Wasmtime CLI for a standalone library probe. Core provides the artifact and skill host imports used by the two standalone workflow steps.
 

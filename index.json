@@ -12,7 +12,6 @@
   "vc_assistant",
   "vc_assistant_no_docker",
   "procurement_manager",
-  "procurement_manager_wasm",
   "mac_security_investigator",
   "ct_reader",
   "web_lab_operator",

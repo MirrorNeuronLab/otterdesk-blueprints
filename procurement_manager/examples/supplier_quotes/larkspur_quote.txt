@@ -1,0 +1,17 @@
+QUOTE 2026-1187
+
+Supplier: Larkspur Systems
+Quote date: 2026-11-28
+Valid until: 2026-12-31
+Delivery date: 2027-01-22
+Warranty: 3 years
+RAM: 16 GB
+Storage: 1 TB
+Payment terms: Net 30
+
+| Item | Qty | Unit price | Amount |
+| --- | --- | --- | --- |
+| ProSlate 13 | 12 | $1,395.00 | $16,740.00 |
+| Delivery | | | Included |
+| Sales tax | | | $1,046.25 |
+| Total | | | $17,786.25 |

@@ -1,5 +1,0 @@
-from __future__ import annotations
-
-from otterdesk_blueprint_suite import (
-    test_procurement_manager_final_artifact_uses_product_output_fields as test_procurement_manager_final_artifact_uses_product_output_fields,
-)

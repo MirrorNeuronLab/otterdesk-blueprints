@@ -22,7 +22,7 @@ COVERAGE = {
     "reliability_verifier": "tests/test_verifier_family.py",
     "software_verifier_suite": "tests/test_verifier_wit.py",
     "litigation_analyst": "tests/test_litigation_analyst_wasm.py",
-    "procurement_manager_wasm": "tests/test_procurement_manager_wasm.py",
+    "procurement_manager": "tests/test_procurement_manager.py",
     "mac_security_investigator": "tests/test_mac_security_investigator.py",
     "vc_assistant": "tests/test_vc_assistant_wasm.py",
 }

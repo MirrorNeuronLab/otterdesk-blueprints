@@ -1,0 +1,68 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/extensions/product.schema.json",
+  "category": "Business",
+  "intent": {
+    "problem": "Supplier quotes arrive in different formats, leave costs out and expire, so the cheapest-looking one is often not the cheapest or not suitable.",
+    "safety": {
+      "allowed_decisions": [
+        "approve",
+        "revise",
+        "reject"
+      ],
+      "blocked_actions": [
+        "buy_or_book",
+        "pay_or_transfer_funds",
+        "submit_application_or_offer",
+        "contact_seller_provider_or_broker",
+        "issue_purchase_order",
+        "accept_supplier_quote",
+        "sign_supplier_agreement"
+      ],
+      "decision_event": "human_decision_applied",
+      "default_action": "reject",
+      "enabled": true,
+      "events": [
+        "human_notice",
+        "human_input_requested",
+        "human_input_received",
+        "human_input_timeout",
+        "human_decision_applied"
+      ],
+      "mode": "approval_required",
+      "reason": "The final case packet records required in-app reviews. Supplier commitments are handled outside the workflow.",
+      "request_event": "human_input_requested",
+      "response_event": "human_input_received",
+      "timeout_event": "human_input_timeout",
+      "timeout_seconds": 3600
+    },
+    "target_users": "Consumers, travelers, vehicle buyers, property buyers, renters, and purchase analysts."
+  },
+  "product": {
+    "agent_role": "Co-worker who compares supplier quotes and purchase options without placing orders.",
+    "benefit": "Know which option fits, what it really costs, what could change the answer, when to decide and what to ask each supplier.",
+    "customizable_for": "Office equipment, AI workstations, machinery, vehicles, software, services, supplier sourcing, property, travel, and custom purchase research.",
+    "how_it_works": "Reads your request and quotes, puts every price on the same basis, checks your must-haves, budget and deadline, then drafts questions for whatever is missing. A structured case also collects in-app reviews before the decision packet is published.",
+    "input": "What you need in your own words, plus supplier quotes in CSV, Excel, Word, PDF, image or text files. Quantity, budget, deadline, must-haves and cost assumptions are optional.",
+    "output": "A decision brief with a pick and a decide-by date, an options table, copy-ready supplier questions, a comparison spreadsheet (CSV), and the costs, assumptions and sources behind them.",
+    "problem": "The lowest quote can hide missing charges, a poor fit, late delivery or higher running costs.",
+    "runtime_features": [
+      "Supplier quote reading",
+      "Requirements, budget and deadline checks",
+      "Break-even points between options",
+      "Draft questions for each supplier",
+      "Decide-by dates from quote expiry and lead time",
+      "Total cost of ownership",
+      "Best, expected, and stress scenarios",
+      "Cash, financing, and lease comparisons",
+      "Public market research",
+      "Comparison spreadsheet",
+      "Source citations"
+    ],
+    "simulation_type": "Purchase research and cost comparison for human review and approval.",
+    "target_users": "Engineering operations, IT buyers, finance operations, procurement teams, office managers, purchase analysts, and other business request owners."
+  },
+  "overview": "Compares supplier quotes on the same terms. Shows which option fits, what it costs, what could change the answer and what to ask each supplier. Never contacts suppliers or places orders.",
+  "capabilities": [
+    "conversation_result_text:procurement_manager_report.md"
+  ]
+}

@@ -31,7 +31,7 @@ BUILDS = {
         ("wasm/Cargo.toml", ("--features", "report"), "litigation-worker.wasm",
          "payloads/wasm/litigation-report-worker.wasm"),
     ],
-    "procurement_manager_wasm": [
+    "procurement_manager": [
         ("wasm/Cargo.toml", (), "procurement-worker.wasm", "payloads/wasm/procurement-worker.wasm"),
     ],
 }

@@ -1,0 +1,120 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/extensions/ui.schema.json",
+  "web_ui": {
+    "enabled": true,
+    "adapter": "static_html",
+    "kind": "output",
+    "title": "Purchase review",
+    "description": "See which option fits, what it costs, when to decide and what to ask suppliers."
+  },
+  "starter_questions": [
+    "Can I try the fictional offline quote comparison?",
+    "What purchase brief and must-have requirements do you need?",
+    "What should I ask each supplier before I decide?"
+  ],
+  "setup_guide": {
+    "schema": "otterdesk.setup_guide.v1",
+    "introduction": "Add your supplier quotes and tell me what you need. I compare them on the same terms, show what is missing and draft the questions to send back. Or try the fictional workstation quotes first.",
+    "sample": {
+      "available": true,
+      "title": "Simulation: GPU workstation quotes",
+      "description": "Compare three fictional vendors’ workstation quotes offline.",
+      "expected_output": "A 36-month cost comparison and the outcome of your simulated reviews in Chat.",
+      "values": {
+        "inputs.payload.item_description": "Compare five GPU workstations from three fictional suppliers for sensitive internal datasets.",
+        "inputs.payload.input_folder": "@/examples/procurement_case"
+      }
+    },
+    "real": {
+      "introduction": "Describe the purchase in your own words. Include how many, the budget, the deadline and anything it must have, if you know them.",
+      "values": {
+        "inputs.payload.input_folder": "",
+        "inputs.payload.item_description": ""
+      }
+    },
+    "fields": [
+      {
+        "path": "inputs.payload.item_description",
+        "label": "What do you need to buy, and what must it achieve?",
+        "description": "For example: 12 laptops with at least 16 GB RAM, under $18,000 in total, delivered by January 31, 2027. The report shows how each part was read.",
+        "type": "textarea",
+        "role": "input",
+        "required": true
+      },
+      {
+        "path": "inputs.payload.input_folder",
+        "label": "Quotes and documents folder",
+        "description": "Optional. Add supplier quotes as CSV, Excel, Word, PDF, image or text files, plus any requirements or links. The report lists how each file was used.",
+        "type": "local_path",
+        "path_kind": "directory"
+      },
+      {
+        "path": "inputs.payload.budget",
+        "label": "Maximum all-in budget",
+        "description": "Optional. The most you can pay upfront, including tax and delivery. Leave it empty to compare without a limit.",
+        "type": "number",
+        "minimum": 0
+      },
+      {
+        "path": "inputs.payload.quantity",
+        "label": "Quantity",
+        "description": "Optional. How many you need, so unit prices become a total.",
+        "type": "number",
+        "minimum": 1
+      },
+      {
+        "path": "inputs.payload.needed_by",
+        "label": "Needed by",
+        "description": "Optional. Latest delivery date, such as 2027-01-31. Later deliveries are ruled out.",
+        "type": "text"
+      },
+      {
+        "path": "inputs.payload.location",
+        "label": "Location",
+        "description": "The delivery, use, property, or travel location that affects availability and cost.",
+        "type": "text"
+      },
+      {
+        "path": "inputs.payload.priorities",
+        "label": "Priorities",
+        "description": "What matters most to you, one per line. Used to explain the result, not to score it.",
+        "type": "textarea"
+      },
+      {
+        "path": "inputs.payload.constraints",
+        "label": "Must-have requirements",
+        "description": "One per line, such as \"at least 16 GB RAM\" or \"3-year warranty\". An option that misses one is ruled out. Anything a quote does not state becomes a question for the supplier.",
+        "type": "domain_value"
+      },
+      {
+        "path": "inputs.payload.analysis",
+        "label": "Cost assumptions",
+        "description": "Optional planning figures: years to compare, sales tax rate, energy, labor, downtime, upkeep and resale value. Nothing is assumed when you leave them out.",
+        "type": "domain_value"
+      },
+      {
+        "path": "inputs.payload.output_folder",
+        "label": "Output folder",
+        "description": "Where the completed purchasing packet should be copied.",
+        "type": "local_path",
+        "path_kind": "directory"
+      },
+      {
+        "path": "inputs.payload.supervisor_instructions",
+        "label": "Saved instructions",
+        "type": "textarea",
+        "value_type": "array",
+        "required": false,
+        "default": [],
+        "description": "Manage explicit preferences and working rules in Chat > Memory. Applies to future runs."
+      }
+    ],
+    "prompt_file": "@/payloads/prompts/setup.md",
+    "run_guidance": {
+      "on_start": "I’ll read each quote, check it against your requirements and compare the full cost.",
+      "report_ready": "Start with the Decision brief, then see what to ask each supplier.",
+      "output_ready": "Open procurement_manager_report.md for the decision and supplier_questions.md for messages you can copy.",
+      "web_ui_ready": "Open the purchase review to compare options and copy supplier questions."
+    }
+  }
+}

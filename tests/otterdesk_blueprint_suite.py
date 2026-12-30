@@ -1080,55 +1080,6 @@ def test_index_entries_point_to_loadable_blueprint_folders():
         assert manifest["job_name"] == entry["job_name"]
 
 
-def test_procurement_manager_final_artifact_uses_product_output_fields(tmp_path):
-    from blueprint_modernization_support import run_payload_script
-
-    result = run_payload_script(
-        "procurement_manager",
-        f"""
-import json
-from pathlib import Path
-from functools import partial
-from block_workflow_fixture import run_sample
-run_blueprint = partial(run_sample, "procurement_manager")
-
-root = Path({str((ROOT / "procurement_manager").resolve())!r})
-output = Path({str(tmp_path.resolve())!r}) / "output"
-result = run_blueprint(
-    inputs={{
-        "input_folder": str(root / "examples" / "sample_inputs"),
-        "output_folder": str(output),
-    }},
-    config={{"execution": {{"quick_test": True}}}},
-    runs_root=output / "runs",
-    run_id="purchase-product-contract",
-)
-artifact = result["final_artifact"]
-print(json.dumps({{
-    "status": result["status"],
-    "artifact": artifact,
-    "run_artifact_exists": (output / "runs" / "purchase-product-contract" / "final_artifact.json").exists(),
-}}))
-""",
-    )
-    artifact = result["artifact"]
-
-    assert set(FINAL_ARTIFACT_REQUIRED_FIELDS) <= set(artifact)
-    assert artifact["evidence"]
-    assert {"inputs.json", "events.jsonl", "result.json"} <= set(
-        artifact["source_refs"]
-    )
-    assert artifact["preferred_candidate"] == "microcenter-powerspec-g913"
-    assert len(artifact["candidate_comparisons"]) == 3
-    assert artifact["procurement_summary"]["budget_status"] == "within_budget"
-    assert artifact["actor_findings"]["purchase_recommendation_auditor"]
-    assert result["run_artifact_exists"] is True
-
-
-
-
-
-
 def test_otterdesk_nodes_use_shared_agent_templates_and_render():
     for manifest_path in _manifest_paths():
         manifest = blueprint_definition(read_blueprint(manifest_path))

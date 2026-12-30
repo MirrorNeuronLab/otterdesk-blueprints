@@ -17,7 +17,7 @@ ingestion and citation-backed input/output/procedure queries.
 | litigation_analyst | Enabled | Complete normalized case corpus, specialist observations and durable context turns |
 | vc_assistant | Enabled | Complete redacted inputs, restricted input principals and normalized runtime claims, source qualification and method observations |
 | financial_advisor | Disabled | Domain evidence/reporting and product knowledge; no TextMemory calls |
-| procurement_manager (`purchasing_manager`) | Disabled | Procurement evidence/decisions; no TextMemory calls |
+| procurement_manager | Disabled | Procurement evidence/decisions; no TextMemory calls |
 | microduck_controller | Disabled | Simulation state and bounded MCP operations; no TextMemory calls |
 | ros_amr_controller | Disabled | ROS state and bounded MCP operations; no TextMemory calls |
 | web_lab_operator | Disabled | Live Isaac Sim equipment observations and a saved state snapshot |

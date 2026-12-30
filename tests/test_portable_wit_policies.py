@@ -43,7 +43,7 @@ def test_verifiers_use_the_pinned_skills_instead_of_their_own_copies(name, tmp_p
 
 
 @pytest.mark.parametrize("name,expected,always_docker", [
-    ("procurement_manager", 8, []), ("litigation_analyst", 14, []),
+    ("litigation_analyst", 14, []),
     ("software_architecture_advisor", 5, ["review_architecture_packet"]),
 ])
 def test_native_and_docker_placements_keep_worker_contracts_and_wasm(name, expected, always_docker):

@@ -36,7 +36,6 @@ def _source_files(blueprint: Path) -> dict[Path, int]:
             "text_memory": {"enabled": False},
             "agentic_research": {"enabled": False},
         }),
-        ("procurement_manager", "input_folder", "", {"execution": {"quick_test": True}}),
     ],
 )
 def test_compiled_steps_run_as_one_workflow(

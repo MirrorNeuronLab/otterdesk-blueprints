@@ -16,8 +16,8 @@ Look here before you write a helper. See the current inventory in
 | --- | --- | --- |
 | Publish a report page and the handle that opens it | `web_report_skill`: `publish_report_page`, or `publish_optional_report_page` when the run is complete without the page | CT Reader, OCR Worker, Transcription Worker, Procurement Manager, VC Assistant (Docker and Native) |
 | Freeze a folder of input files | `folder_files_skill`: `capture_folder` | OCR Worker, Transcription Worker |
-| Publish a run's reports as sources for later conversations | `docs_to_markdown_skill`: `publish_run_reports` | Litigation Analyst, Procurement Manager |
-| Reject model claims without support: unknown references, invented numbers, quotes that are not in the source | `grounded_output_skill`: `GroundedCheck` | Procurement Manager |
+| Publish a run's reports as sources for later conversations | `docs_to_markdown_skill`: `publish_run_reports` | Litigation Analyst |
+| Reject model claims without support: unknown references, invented numbers, quotes that are not in the source | `grounded_output_skill`: `GroundedCheck`, `unsupported_numbers` | Litigation Analyst, GTM Advisor |
 | Read what one person wrote from an email archive | `email_archive_skill`: `authored_messages` | Personal Writing Style Imitation |
 | Render Word, Excel and PowerPoint files to PDF before OCR | `nvidia_ocr_skill.office`: `render_office_pdf` | OCR Worker |
 | Run an Isaac Sim scene and read its cameras | `isaac_sim_skill`: `scene_command`, `Cameras` | Web Lab Operator, DeepStream Hotel Tracker |
@@ -37,7 +37,7 @@ in `extensions/blocks.json` and does not need them.
 | Give several specialists the same input, then join their answers in one step | `fan_out_join` | VC Assistant (all three) |
 | Do the work, then publish it | `work_publish` | VC Assistant (all three) |
 | Investigate and challenge in a limited number of rounds | `bounded_child_rounds` | Litigation Analyst (Wasm) |
-| Decide from collected evidence | `evidence_decision` | Procurement Manager (Wasm) |
+| Decide from collected evidence | `evidence_decision` | Procurement Manager |
 | Verify a plan and review the result | `verification_review` | The four verifiers |
 
 ## Shared SDK mechanics
@@ -85,9 +85,6 @@ copied into input artifacts.
 | Software Architecture Advisor | Aspect catalog, review tasks and authority checks |
 | Software verifiers | Check definitions and review rules |
 | VC Assistant | Scoring policy, research questions and company reports |
-
-Pairs such as `procurement_manager` and `procurement_manager_wasm` share product
-policy but run different code, so each keeps its own domain folder.
 
 Stable domain identifiers deliberately retain their existing serialization and
 hashing rules. Changing these while extracting a generic helper could invalidate

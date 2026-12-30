@@ -1,0 +1,15 @@
+What I want to buy: Laptops for a new customer support team.
+Quantity: 12
+Budget: $18,000 all in
+Needed by: 2027-01-15
+Comparison date: 2026-12-01
+
+Must haves:
+- Minimum RAM: 16 GB
+- Minimum storage: 512 GB
+- Warranty: 2 years
+- spill-resistant keyboard
+
+Priorities:
+- low total cost
+- fast repairs
