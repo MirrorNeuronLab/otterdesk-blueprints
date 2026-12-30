@@ -10,7 +10,7 @@ ingestion and citation-backed input/output/procedure queries.
 | Published blueprint | Markdown memory | Current boundary |
 | --- | --- | --- |
 | general_computer_use (Computer Use) | Enabled | Job-private app navigation hints; excludes typed text, email content, credentials, screenshots and coordinates; fresh screen observations remain authoritative |
-| mac_security_investigator | Enabled | Loopback-only authored assertion graphs with source locators, pinned scope/knowledge revision, local temporal witnesses; deterministic disable profile is explicit |
+| mac_security_investigator | Enabled | Security log events only, as authored assertions with source locators and a pinned knowledge revision. The Mac's settings and software inventory is never indexed. The deterministic disable profile is explicit |
 | cctv_operator | Disabled | NVIDIA owns current-video inference; source-scoped Job caption history uses its declared SQLite state and complete Markdown outputs |
 | drug_discovery_research_assistant | Source intelligence | Approved input Markdown, configured procedure and saved scientific results for stable Job Chat; runtime TextMemory recall disabled |
 | software_architecture_advisor | Enabled | Complete frozen source text; review outcomes related to the files they cite, recalled through the memory graph |

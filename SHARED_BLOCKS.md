@@ -32,7 +32,7 @@ in `extensions/blocks.json` and does not need them.
 
 | Shape | Graph | Used by |
 | --- | --- | --- |
-| Steps that follow one another | `linear_three`, `linear_four` | Litigation Analyst (Wasm), Mac Security Investigator (Wasm) |
+| Steps that follow one another | `linear_three`, `linear_four` | Litigation Analyst (Wasm), Mac Security Investigator |
 | Plan the work, do it in parallel, join the results | `plan_fan_out_join` | VC Assistant (all three) |
 | Give several specialists the same input, then join their answers in one step | `fan_out_join` | VC Assistant (all three) |
 | Do the work, then publish it | `work_publish` | VC Assistant (all three) |
@@ -78,7 +78,7 @@ copied into input artifacts.
 | GTM Advisor | Plan limits, account score, spending limit, email review, suppression, send receipts and uncertain sends |
 | LiDAR Scene Builder | Scan limits, scene layout and preview |
 | Litigation Analyst | Citation checks, legal scope and archive links |
-| Mac Security Investigator | Review signals, host epochs and evidence history |
+| Mac Security Investigator | Risk rules, comparison between scans, log signals and evidence history |
 | OCR Worker, Transcription Worker | Accepted formats, limits, output layout and entry page |
 | Personal Writing Style Imitation | Corpus selection, training and evaluation |
 | Procurement Manager | Purchase economics, review rules and packet wording |

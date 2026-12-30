@@ -12,7 +12,7 @@ workflow ledger, not only displayed in the UI.
 
 | Graph | Shape | Used by |
 | --- | --- | --- |
-| `linear_four` | prepare → process → assess → publish | Mac Security Investigator (Wasm) |
+| `linear_four` | prepare → process → assess → publish | Mac Security Investigator |
 | `evidence_decision` | frame → gather → assess and compare in parallel → audit the comparison → review both → publish | Procurement Manager (Wasm) |
 | `plan_fan_out_join`, `work_publish` | plan → research items in parallel → join; then write → publish | VC Assistant, all three versions |
 | `linear_three`, `bounded_child_rounds` | ordered preparation, then bounded rounds of child work | Litigation Analyst (Wasm) |
@@ -32,7 +32,7 @@ graph and says how to choose one.
 | Drug Discovery Research Assistant | Bounded discovery batch: one cycle evaluates five distinct molecules, then review and reporting complete the run. |
 | LiDAR Scene Builder | A sandboxed Wasm header check gates the container that converts the scan. |
 | Litigation Analyst | Fixed parent DAG with LLM-planned child rounds for evidence collection, hypothesis assessment and independent finding review. |
-| Mac Security Investigator | Serial bounded batch: capture unified logs → reconcile diagnostic history → evaluate available evidence → publish the review. |
+| Mac Security Investigator | Serial bounded batch: inspect the Mac and capture unified logs → reconcile evidence history → rate risks and compare with the previous scan → publish the report. |
 | OCR Worker | One step reads every document in a folder. A damaged file is reported without stopping the others. |
 | Personal Writing Style Imitation | One step builds the corpus, trains and writes. |
 | Procurement Manager | Evidence preparation forks to a structured case assessment and an option comparison. The comparison is audited, then the case review joins both before publication. |

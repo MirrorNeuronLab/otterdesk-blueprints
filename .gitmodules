@@ -26,10 +26,6 @@
 	path = litigation_analyst
 	url = https://github.com/MirrorNeuronLab/mn-blueprint-litigation_analyst.git
 	branch = main
-[submodule "mac_security_investigator"]
-	path = mac_security_investigator
-	url = https://github.com/MirrorNeuronLab/mn-blueprint-mac_security_investigator.git
-	branch = main
 [submodule "procurement_manager"]
 	path = procurement_manager
 	url = https://github.com/MirrorNeuronLab/mn-blueprint-procurement_manager.git

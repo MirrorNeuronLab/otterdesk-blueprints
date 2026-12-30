@@ -14,7 +14,6 @@
   "procurement_manager",
   "procurement_manager_wasm",
   "mac_security_investigator",
-  "mac_security_investigator_wasm",
   "ct_reader",
   "web_lab_operator",
   "ocr_worker",

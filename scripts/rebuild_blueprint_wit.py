@@ -21,7 +21,7 @@ TOOLCHAIN = "+1.100.0"
 
 # blueprint -> [(manifest, cargo options, built file, packaged path)]
 BUILDS = {
-    "mac_security_investigator_wasm": [
+    "mac_security_investigator": [
         ("wasm/Cargo.toml", (), "mac-security-worker.wasm", "payloads/wasm/mac-worker.wasm"),
     ],
     "litigation_analyst": [

@@ -1,0 +1,3 @@
+# Build against the companion mn-sdk checkout; scripts/rebuild_blueprint_wit.py passes the same patch.
+[patch.crates-io]
+mn-sdk-worker = { path = "../../../mirror-neuron-set/mn-sdk/rust/crates/worker" }

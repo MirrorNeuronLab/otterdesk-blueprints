@@ -1,0 +1,38 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/extensions/product.schema.json",
+  "category": "Engineering",
+  "intent": {
+    "problem": "Security settings and startup software change over time, and most people never review them.",
+    "target_users": "Mac owners and local security reviewers.",
+    "safety": {
+      "enabled": true,
+      "mode": "review_only",
+      "reason": "Read settings and inventory, preserve uncertainty, and never change the Mac.",
+      "blocked_actions": [
+        "source_execution",
+        "remediation",
+        "credential_extraction",
+        "external_evidence_transfer",
+        "continuous_monitoring"
+      ]
+    }
+  },
+  "product": {
+    "agent_role": "Local Mac security co-worker",
+    "benefit": "See what puts this Mac at risk, how to fix it and what changed since the last scan.",
+    "problem": "The settings and software that expose a Mac are spread over many places.",
+    "how_it_works": "Reads security settings, startup items, app signatures, browser extensions and open ports, watches the security log for two minutes, then grades the results with fixed rules.",
+    "input": "Output folder. The scan starts with each run and needs no administrator password.",
+    "output": "Web report with an overall rating, findings with fixes, changes, inventory and coverage. JSON and Markdown copies are also saved.",
+    "runtime_features": [
+      "Settings, software and network check",
+      "Rated findings with fixes",
+      "Changes since the last scan",
+      "Live macOS security log observation",
+      "Explicit gaps in coverage"
+    ],
+    "target_users": "Mac owners and local security reviewers.",
+    "simulation_type": "Each run checks the submitting Mac.",
+    "customizable_for": "Local read-only security observation."
+  }
+}

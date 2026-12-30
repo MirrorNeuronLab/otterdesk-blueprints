@@ -104,7 +104,7 @@ explicit.
 | VC Assistant | Keep the synthetic startup packets or configure approved company folders. | Dated claims, method assumptions or disagreement, missing diligence and a human review question. |
 | Drug Discovery Research Assistant | Review BACE1 and synthetic seed inputs or approved targets and research profile. | Cycle, candidate identity, actual ranking basis, stage coverage and missing scientific validation. |
 | CT reader | Upload a de-identified volume and choose anatomy; no bundled scan. A format walkthrough needs no inference. | Faithful explanation of saved wording, negation, uncertainty, crop and research limits. |
-| Mac security investigator | Automatic bounded local collection; no source upload or runnable sample mode. | Report availability and generic guidance on coverage; private findings stay in the local report. |
+| Mac security investigator | Automatic read-only local scan; no source upload or runnable sample mode. | Report availability and general guidance on ratings and coverage; private findings stay in the local report. |
 | CCTV Operator | Secure approved RTSP/RTSPS camera and optional visible goal; no sample camera. | Completed captions and reviewed snapshots when available, capture intervals, citations, index coverage and uncertainty; preview is separate. |
 | Hotel 3D tracker | Start the four-camera simulated lobby. | Check a crossing against the corresponding door count in Hotel lobby live. |
 | ROS AMR Controller | Included warehouse simulation with approved zones and fresh status. | Requested zone, observed arrival/failure/unknown and restrictions; admission is not arrival. |

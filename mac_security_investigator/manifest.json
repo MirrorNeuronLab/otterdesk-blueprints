@@ -1,0 +1,46 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/manifest.schema.json",
+  "id": "mac_security_investigator",
+  "name": "Mac security investigator",
+  "tagline": "Find security risks on your Mac",
+  "payload_api": "mn.blueprint.v1",
+  "version": "4.0.0",
+  "description": "Check this Mac's protection settings, startup items, apps, browser extensions and open ports, then watch its security log for two minutes. The report rates each risk, explains how to fix it and shows what changed since the last scan.",
+  "workflow": "workflow.json",
+  "execution": "execution.json",
+  "contracts": "contracts.json",
+  "config": "config/default.json",
+  "dependencies": "dependencies.json",
+  "license": "LICENSE.md",
+  "terms": "TERM.md",
+  "extensions": {
+    "mn.product": {
+      "file": "extensions/product.json",
+      "required": false
+    },
+    "mn.storage": {
+      "file": "extensions/storage.json",
+      "required": true
+    },
+    "mn.response": {
+      "file": "extensions/response.json",
+      "required": true
+    },
+    "mn.context": {
+      "file": "extensions/context.json",
+      "required": true
+    },
+    "mn.ui": {
+      "file": "extensions/ui.json",
+      "required": false
+    },
+    "mn.rag": {
+      "file": "extensions/rag.json",
+      "required": false
+    },
+    "mn.mcp": {
+      "file": "extensions/mcp.json",
+      "required": true
+    }
+  }
+}

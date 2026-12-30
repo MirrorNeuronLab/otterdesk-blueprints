@@ -1,0 +1,62 @@
+{
+  "$schema": "https://mirrorneuron.io/schemas/blueprint/v1/extensions/ui.schema.json",
+  "starter_questions": [
+    "What do you check on this Mac?",
+    "How do you decide what is high risk?",
+    "What can you not check?"
+  ],
+  "init_config_review": {
+    "required": false,
+    "fields": [
+      {
+        "path": "inputs.payload.supervisor_instructions",
+        "label": "Saved explanation preferences",
+        "type": "textarea",
+        "value_type": "array",
+        "required": false,
+        "default": [],
+        "description": "Managed in Memory. Changes Chat wording only; domain work and approvals keep their existing controls."
+      }
+    ]
+  },
+  "setup_guide": {
+    "schema": "otterdesk.setup_guide.v1",
+    "introduction": "I check this Mac for security risks: its protection settings, software that starts automatically, apps, browser extensions and open ports. I also watch the security log for two minutes. The report rates each risk and tells you how to fix it. I change nothing.",
+    "sample": {
+      "available": false,
+      "title": "Mac security investigator sample",
+      "description": "",
+      "expected_output": "",
+      "values": {
+        "outputs.folder_path": "~/Downloads/mac-security-investigator"
+      }
+    },
+    "real": {
+      "introduction": "Use the default report folder or choose another one. I read what your current account can see, without an administrator password.",
+      "values": {}
+    },
+    "fields": [
+      {
+        "path": "outputs.folder_path",
+        "label": "Output folder",
+        "description": "Folder for the web report and evidence from each scan.",
+        "type": "local_path",
+        "required": false,
+        "path_kind": "directory",
+        "default": "~/Downloads/mac-security-investigator"
+      }
+    ],
+    "prompt_file": "@/payloads/prompts/setup.md",
+    "run_guidance": {
+      "on_start": "I’ll check this Mac’s settings and software, watch its security log for two minutes, then rate what I find.",
+      "web_ui_ready": "Open the Mac security report and start with the high findings. Each one has a fix. Coverage lists what I could not check.",
+      "output_ready": "Open report.md in the output folder to see the rating, the fixes and what I could not check."
+    }
+  },
+  "web_ui": {
+    "enabled": true,
+    "adapter": "static_html",
+    "title": "Mac security report",
+    "description": "Review the rated risks, their fixes, what changed and what was not checked."
+  }
+}

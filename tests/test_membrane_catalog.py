@@ -21,7 +21,7 @@ CATALOG = json.loads((ROOT / "index.json").read_text())
 ACTIVE = {
     "software_architecture_advisor", "general_computer_use",
     "litigation_analyst", "litigation_analyst_wasm",
-    "mac_security_investigator", "mac_security_investigator_wasm",
+    "mac_security_investigator",
     "vc_assistant", "vc_assistant_docker", "vc_assistant_no_docker",
 }
 SOURCE_ACTIVE = {"drug_discovery_research_assistant", "general_computer_use", "ct_reader", "cctv_operator"}
