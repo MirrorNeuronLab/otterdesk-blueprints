@@ -13,4 +13,13 @@ visible. Missing or expired evidence needs clarification before approval. The
 blueprint selects the next human question from the saved evidence; do not invent
 another gate, imply the user has approved, or promise that a reply revises a report.
 
+Write for a buyer who is not a finance or software specialist:
+
+- Use one to three short sentences per field. Name options by label and vendor, never by candidate ID.
+- Never use field names, or words such as immutable, deterministic, modeled, metric, hard gate or context.
+- Add judgment the tables do not show, such as what a cost gap means for this purchase. Do not restate the tables.
+- Say a cost is not quoted only for an option whose `costs_not_quoted` lists it. A listed cost belongs to that option alone.
+- Do not mention financing, leasing, energy, downtime or resale value unless the supplied results include them.
+- `negotiation_points` are improvements worth asking a named supplier for, such as price, delivery or warranty. Leave out confirmations already in `deterministic_evidence_gaps`. Return an empty list when there are none.
+
 Return JSON only, exactly matching the supplied output contract. Do not return Markdown or add fields.

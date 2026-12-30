@@ -36,9 +36,24 @@ pub fn sanitize_public_text(value: &Value) -> String {
     py::cut(&UNSAFE_RE.replace_all(&spaced, ""), 180)
 }
 
+/// What you can spend stays private: a search engine sees what is needed, not the limits.
+fn without_limits(value: &Value) -> Value {
+    static LIMIT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)[,;]?\s*(?:\b(?:for|with)\s+)?(?:\b(?:a|our|my)\s+)?(?:\b(?:under|below|up to|less than|no more than|within|max(?:imum)?(?: of)?|budget(?: is| of)?)\s*:?\s*)+(?:(?:[$€£]|usd|eur|gbp)\s*\d[\d.,]*\s*(?:[km]\b)?|\d{1,3}(?:,\d{3})+|\d{4,}|\d+\s*k\b)(?:\s*(?:usd|eur|gbp)\b)?(?:\s*(?:in total|total|all in|each|(?:per|/)\s*\w+))?").expect("pattern")
+    });
+    static AMOUNT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)[$€£]\s*\d[\d.,]*\s*(?:[km]\b)?").expect("pattern"));
+    // The date is private too, and half of it would only spoil the search.
+    static DEADLINE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)[,;]?\s*(?:\b(?:delivered|needed|required|arriving|due)\s+)?\b(?:by|before|no later than)\s+(?:\d{4}-\d{2}-\d{2}|[a-z]{3,9}\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}\s+[a-z]{3,9}(?:\s+\d{4})?)").expect("pattern")
+    });
+    let source = py::text_or_empty(value);
+    let source = DEADLINE.replace_all(&source, "");
+    AMOUNT.replace_all(&LIMIT.replace_all(&source, ""), "").trim().into()
+}
+
 fn query_subject(inputs: &Obj) -> String {
     let category = py::clean(inputs.get("purchase_type").unwrap_or(&Value::Null)).to_lowercase();
-    let description = sanitize_public_text(inputs.get("item_description").unwrap_or(&Value::Null));
+    let description = sanitize_public_text(&without_limits(inputs.get("item_description").unwrap_or(&Value::Null)));
     let lowered = description.to_lowercase().replace('-', " ");
     if category == "computer" {
         let purpose = if lowered.contains("local ai") || lowered.contains("machine learning") { "local AI " } else { "" };
@@ -81,13 +96,10 @@ pub fn build_public_queries(inputs: &Obj, intake_plan: &Value) -> Vec<Value> {
         return vec![];
     }
     let location = sanitize_public_text(inputs.get("location").unwrap_or(&Value::Null));
-    let budget_term = number(inputs.get("budget").unwrap_or(&Value::Null))
-        .map(|b| format!("under ${}", py::grouped(b, 0)))
-        .unwrap_or_default();
     let constraints = constraint_terms(inputs.get("constraints").unwrap_or(&Value::Null));
     let plan_topics: Vec<String> = list(&intake_plan["public_query_topics"])
         .iter()
-        .map(sanitize_public_text)
+        .map(|t| sanitize_public_text(&without_limits(t)))
         .filter(|t| !t.is_empty())
         .take(2)
         .collect();
@@ -117,7 +129,7 @@ pub fn build_public_queries(inputs: &Obj, intake_plan: &Value) -> Vec<Value> {
             "total ownership cost maintenance reliability exit value supplier risk",
         ],
     };
-    let mut selected = vec![join(&[&subject, &location, "current price in stock comparable alternatives", &budget_term])];
+    let mut selected = vec![join(&[&subject, &location, "current price in stock comparable alternatives"])];
     for topic in topics.iter().map(|t| t.to_string()).chain(plan_topics) {
         let query = join(&[&subject, &topic, &constraints]);
         if !selected.contains(&query) {
@@ -398,8 +410,20 @@ mod tests {
         let inputs = json!({"purchase_type": "computer", "item_description": "Local AI desktop workstation",
             "budget": 5000.0, "location": "", "constraints": {"min_gpu_vram_gb": 16.0, "min_warranty_years": 1}});
         let queries = build_public_queries(inputs.as_object().unwrap(), &json!({}));
-        assert_eq!(queries[0], "local AI desktop workstation current price in stock comparable alternatives under $5,000");
+        assert_eq!(queries[0], "local AI desktop workstation current price in stock comparable alternatives");
         assert_eq!(queries[1], "local AI desktop workstation official specifications GPU memory CPU RAM storage power requirements 16GB GPU VRAM 1 year warranty");
         assert_eq!(queries.len(), 3);
+    }
+
+    #[test]
+    fn searches_never_carry_the_budget() {
+        for words in ["12 laptops with 16 GB RAM, under $18,000 in total, delivered by January 31, 2027", "12 laptops, budget 18000 USD",
+                      "12 laptops for under 18k", "12 laptops, $1,500 each", "12 laptops with a budget of $18k"] {
+            let inputs = json!({"purchase_type": "custom", "item_description": words, "budget": 18000.0, "constraints": {}});
+            let queries = build_public_queries(inputs.as_object().unwrap(), &json!({"public_query_topics": ["laptops under $18,000"]}));
+            assert!(queries.iter().all(|q| text(q).contains("laptops") && !text(q).contains("18") && !text(q).contains("1500") && !text(q).contains("500 ")), "{queries:?}");
+        }
+        assert_eq!(without_limits(&json!("Laptops under 2.5 kg")), "Laptops under 2.5 kg");
+        assert_eq!(without_limits(&json!("12 laptops with 16 GB RAM, under $18,000 in total, delivered by January 31, 2027")), "12 laptops with 16 GB RAM");
     }
 }

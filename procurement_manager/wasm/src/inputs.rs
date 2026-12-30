@@ -151,9 +151,9 @@ static DEADLINE_RE: LazyLock<Regex> = LazyLock::new(|| {
     regex(r"(?i)\b(?:by|before|no later than)\s+(\d{4}-\d{2}-\d{2}|[a-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[a-z]{3,9}\s+\d{4})")
 });
 static AT_LEAST_RE: LazyLock<Regex> = LazyLock::new(|| {
-    regex(r"(?i)\b(?:at least|minimum(?: of)?)\s+(\d+(?:\.\d+)?[\s-]*(?:gb|tb|years?|months?)\b[^,.;]{0,40})")
+    regex(r"(?i)\b(?:at least|minimum(?: of)?|with)\s+(\d+(?:\.\d+)?[\s-]*(?:gb|tb|years?|months?)\b(?:[^.;]|\.\d){0,160})")
 });
-static AND_RE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\s+(?:and|with|plus)\s+"));
+static AND_RE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\s*,\s*(?:and\s+)?|\s+(?:and|with|plus)\s+"));
 static LABEL_CHARS: LazyLock<Regex> = LazyLock::new(|| regex(r"[^a-z0-9]+"));
 
 pub fn normalize_label(value: &str) -> String {
@@ -597,9 +597,14 @@ fn interpret(inputs: &mut Obj) -> (Vec<Value>, Vec<Value>) {
     if inputs["constraints"].as_object().is_none_or(Obj::is_empty) {
         let mut constraints = Obj::new();
         for found in AT_LEAST_RE.captures_iter(&description) {
-            let first = AND_RE.split(&found[1]).next().unwrap_or("").to_string();
-            if let Some((key, size)) = quotes::measure(&first) {
-                constraints.insert(format!("min_{key}"), py::float(size));
+            // `16 GB RAM and 512 GB storage` states two minimums. A part that does not start
+            // with its own number, such as `under 2 kg`, is not one.
+            for part in AND_RE.split(&found[1]) {
+                let part = part.trim().trim_start_matches("at least ");
+                let measured = quotes::measure(part).filter(|_| part.starts_with(|c: char| c.is_ascii_digit()));
+                if let Some((key, size)) = measured {
+                    constraints.entry(format!("min_{key}")).or_insert_with(|| py::float(size));
+                }
             }
         }
         if !constraints.is_empty() {
@@ -705,6 +710,13 @@ pub fn suffix(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// PDFs often store `fi` and `fl` as one joined character, which breaks names and matching.
+fn unjoined(source: &str) -> String {
+    [('ﬀ', "ff"), ('ﬁ', "fi"), ('ﬂ', "fl"), ('ﬃ', "ffi"), ('ﬄ', "ffl")]
+        .iter()
+        .fold(source.replace('\u{a0}', " "), |text, (joined, letters)| text.replace(*joined, letters))
+}
+
 /// Extract a binary document through the docs-to-markdown skill.
 fn convert(payload_path: &str, relative: &str, suffix: &str, bytes: &[u8]) -> Result<(String, String, Vec<Value>)> {
     let digest = store::hash(bytes);
@@ -722,7 +734,7 @@ fn convert(payload_path: &str, relative: &str, suffix: &str, bytes: &[u8]) -> Re
     ensure!(converted["original_sha256"] == digest, "Converted document differs from the staged file");
     let method = py::text_or_empty(&converted["extraction_method"]);
     Ok((
-        py::text_or_empty(&converted["markdown"]),
+        quotes::html_tables(&unjoined(&py::text_or_empty(&converted["markdown"]))),
         if method.is_empty() { "external".into() } else { method },
         list(&converted["warnings"]).to_vec(),
     ))
@@ -900,6 +912,11 @@ mod tests {
         assert_eq!(inputs["constraints"], json!({"min_system_ram_gb": 16.0}));
         assert_eq!(request["inferred_fields"], json!(["quantity", "budget", "needed_by", "constraints"]));
         assert!(text(&request["notes"][0]).contains("multiplied by 12 units"));
+        for words in ["12 laptops with at least 16 GB RAM and 512 GB storage, under $18,000", "12 laptops with 16 GB RAM, a good screen, and 512 GB SSD"] {
+            let (inputs, _) = resolve(json!({"item_description": words}), &[]);
+            assert_eq!(inputs["constraints"], json!({"min_system_ram_gb": 16.0, "min_storage_tb": 0.512}), "{words}");
+        }
+        assert_eq!(unjoined("Quill Ofﬁce"), "Quill Office");
         let (inputs, request) = resolve(json!({"item_description": "24 inch monitors", "budget": "$40/month", "needed_by": "soon"}), &[]);
         assert!(!inputs.contains_key("quantity") && inputs["budget"].is_null() && !inputs.contains_key("needed_by"));
         assert_eq!(list(&request["notes"]).len(), 2);

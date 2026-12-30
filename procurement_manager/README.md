@@ -116,12 +116,16 @@ as `purchase_request.txt` in the input folder.
 
 The report lists how the request was read and how every file was used, so a
 misread is easy to spot. Quotes can be one per row, one supplier per column, or
-one labelled quote per file. Costs a supplier leaves out stay "Not quoted".
+one quote per file in the supplier's own layout. A quote that cannot be read
+exactly is listed as "Not compared". Costs a supplier leaves out stay "Not quoted".
 Other currencies are flagged, not converted.
 
 Supplier names, products and figures from quotes can reach the configured model
 so it can explain the result. The text of your documents is not sent to it, and
 neither is used for public research beyond the sanitized purchase description.
+Your budget is left out of public searches. Images and scanned PDFs are read by
+the runtime's own text-recognition (OCR) model. Where that model is not available,
+the report lists the file as "Not readable".
 
 ## Research and RAG
 

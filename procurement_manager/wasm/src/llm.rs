@@ -266,7 +266,8 @@ pub fn candidate_analysis_packet(comparisons: &[Value], max_candidates: usize) -
             .filter(truthy);
         let tco = py::dict(&candidate["tco"]);
         for key in TCO_KEYS {
-            if let Some(v) = tco.get(key).filter(|v| !v.is_null()) {
+            // A zero means nothing was assumed. Sent as a figure, it reads as a finding.
+            if let Some(v) = tco.get(key).filter(|v| truthy(v)) {
                 metrics.insert(format!("candidate.{id}.tco.{key}"), v.clone());
             }
         }
@@ -293,7 +294,7 @@ pub fn candidate_analysis_packet(comparisons: &[Value], max_candidates: usize) -
         }
         let mut methods = vec![];
         for method in list(&candidate["acquisition_method_analysis"]) {
-            if !method.is_object() {
+            if method["status"] != "modeled" {
                 continue;
             }
             let name = {
@@ -313,7 +314,8 @@ pub fn candidate_analysis_packet(comparisons: &[Value], max_candidates: usize) -
         packet.push(json!({
             "candidate_id": id, "label": candidate["label"], "vendor": candidate["vendor"],
             "hard_constraints_passed": truthy(&candidate["hard_constraints_passed"]),
-            "failed_hard_constraints": failed, "source_refs": py::unique(refs),
+            "failed_hard_constraints": failed, "costs_not_quoted": candidate["costs_not_quoted"],
+            "delivery_estimate": candidate["delivery_estimate"], "source_refs": py::unique(refs),
             "scenarios": scenarios, "acquisition_methods": methods,
         }));
     }
@@ -652,6 +654,9 @@ pub fn validate_risk(response: &Value, fallback: &Value, settings: &Value) -> (V
             if s.is_empty() { "indeterminate".to_string() } else { s }
         }
         .to_lowercase();
+        if severity == "medium" {
+            severity = "moderate".into();
+        }
         if !["low", "moderate", "high", "critical", "indeterminate"].contains(&severity.as_str()) {
             c.errors.push(format!("material_risks[{index}]: invalid severity"));
             severity = "indeterminate".into();

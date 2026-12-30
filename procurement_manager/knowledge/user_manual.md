@@ -35,6 +35,9 @@ Compare purchase options and see what they may cost over time. Get a side-by-sid
 
 - A table with one quote per row, one supplier per column, or one labelled quote per file all work.
 - Useful column names: supplier, item, quantity, unit price, total, shipping, sales tax, warranty, lead time, valid until and any specification you need checked, such as RAM (GB).
+- A supplier's own PDF works too. The supplier name can come from the top of the page, and its amounts are used only when they add up.
+- A photo or scan needs the runtime's text-recognition model, which is not available on every computer. If the report lists the file as "Not readable", add its figures to quotes.csv.
+- "Not compared" means the file looks like a quote but could not be read exactly. Add its figures as a quotes.csv row.
 - A prose quote without a readable price is kept as background, and the report says so.
 - Quotes in another currency are flagged, not converted. A price with no currency symbol is flagged too.
 - Quote prices and names can reach the configured model as structured figures so it can explain the result. The text of your documents is not sent to it.

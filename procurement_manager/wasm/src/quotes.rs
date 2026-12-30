@@ -24,6 +24,16 @@ static PER_PERIOD_RE: LazyLock<Regex> =
     LazyLock::new(|| regex(r"(?i)^\s*(?:(?:per|a|each|/)\s*(?:month|mo|year|yr|quarter|week)\b|monthly\b|yearly\b|annually\b)"));
 static MEASURE_RE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)(\d+(?:\.\d+)?)[\s-]*(gb|tb|years?|yrs?|months?)\b"));
 static DURATION_RE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\d+(?:\.\d+)?"));
+static QUOTE_TITLE_RE: LazyLock<Regex> =
+    LazyLock::new(|| regex(r"(?i)^(?:(?:sales|price|official|formal|your)\s+)?(?:quote|quotation|estimate|proposal|pro[ -]?forma)\b"));
+static LETTERHEAD_RE: LazyLock<Regex> = LazyLock::new(|| {
+    regex(r"(?i)^(?:(?:quote|quotation|estimate|proposal)\s+(?:from|by)\s+)?(.*?)(?:\s*[-–—|:]?\s*(?:sales\s+|price\s+)?(?:quote|quotation|estimate|proposal))?$")
+});
+static VALID_UNTIL_RE: LazyLock<Regex> = LazyLock::new(|| {
+    regex(r"(?i)\bvalid\s+(?:until|through|till)\s+(\d{4}-\d{2}-\d{2}|[a-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[a-z]{3,9}\s+\d{4})")
+});
+static VALID_FOR_RE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\bvalid\s+for\s+(\d{1,3})\s+days\b"));
+static TIME_WORD_RE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\b(?:day|week|month)s?\b"));
 static CODE_RE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\b(usd|eur|gbp|cad|aud)\b"));
 
 /// One written number. `5,800.00`, `5.800,00` and `5800` are exact; `5.800` could be five or
@@ -291,6 +301,33 @@ fn markdown_tables(source: &str) -> (Vec<Vec<Vec<String>>>, Vec<&str>) {
     (tables, rest)
 }
 
+/// Text recognition returns tables as HTML. The reader works on Markdown tables, so a label that
+/// spans columns keeps its amount in the last one.
+pub fn html_tables(source: &str) -> String {
+    static TABLE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?is)<table\b[^>]*>(.*?)</table>"));
+    static ROW: LazyLock<Regex> = LazyLock::new(|| regex(r"(?is)<tr\b[^>]*>(.*?)</tr>"));
+    static CELL: LazyLock<Regex> = LazyLock::new(|| regex(r#"(?is)<t[hd]\b([^>]*)>(.*?)</t[hd]>"#));
+    static SPAN: LazyLock<Regex> = LazyLock::new(|| regex(r#"(?i)colspan\s*=\s*["']?(\d{1,2})"#));
+    static TAG: LazyLock<Regex> = LazyLock::new(|| regex(r"(?s)<[^>]*>"));
+    TABLE
+        .replace_all(source, |table: &regex::Captures| {
+            let rows = ROW.captures_iter(&table[1]).map(|row| {
+                let mut line = String::from("|");
+                for cell in CELL.captures_iter(&row[1]) {
+                    let words = TAG.replace_all(&cell[2], " ");
+                    let plain = [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")]
+                        .iter()
+                        .fold(words.into_owned(), |text, (code, letter)| text.replace(code, letter));
+                    let span = SPAN.captures(&cell[1]).and_then(|c| c[1].parse().ok()).unwrap_or(1usize).max(1);
+                    line += &format!(" {} |{}", plain.split_whitespace().collect::<Vec<_>>().join(" ").replace('|', "\\|"), "  |".repeat(span - 1));
+                }
+                line
+            });
+            format!("\n{}\n", rows.collect::<Vec<_>>().join("\n"))
+        })
+        .into_owned()
+}
+
 fn zip(header: &[String], row: &[String]) -> Cells {
     header.iter().cloned().zip(row.iter().cloned()).filter(|(k, v)| !k.is_empty() && !blank(v)).collect()
 }
@@ -412,8 +449,28 @@ fn scalar(value: &str) -> Value {
     }
 }
 
+/// `Delivery: 10 business days` is a lead time and `Delivery: January 15, 2027` a date, not a
+/// ten dollar charge.
+fn delivery_terms(cells: &Cells) -> Cells {
+    cells
+        .iter()
+        .map(|(k, v)| {
+            let marked = tokens(v).iter().any(|t| t.marked);
+            let label = match field(k) {
+                Some(Field::Shipping) if marked => k.as_str(),
+                Some(Field::Shipping) if date(v.trim_start_matches("by ")).is_some() => "Delivery date",
+                Some(Field::Shipping) if TIME_WORD_RE.is_match(v) => "Lead time",
+                _ => k.as_str(),
+            };
+            let value = if label == "Delivery date" { v.trim_start_matches("by ") } else { v };
+            (label.to_string(), value.to_string())
+        })
+        .collect()
+}
+
 /// Turn one supplier's labelled values into a comparison candidate.
 fn candidate(cells: &Cells, source_ref: &Value, locator: &str, asked: Option<f64>) -> Option<Obj> {
+    let cells = &delivery_terms(cells);
     let raw = |f: Field| cells.iter().find(|(k, _)| field(k) == Some(f)).map(|(k, v)| (k.as_str(), v.as_str()));
     let get = |f: Field| raw(f).map(|(_, v)| v);
     let vendor = py::cut(get(Field::Vendor).unwrap_or(""), 120);
@@ -505,6 +562,12 @@ fn candidate(cells: &Cells, source_ref: &Value, locator: &str, asked: Option<f64
             None => {}
         }
     }
+    // `TravelBook 14, 16 GB RAM, 512 GB SSD` states its own specifications.
+    for (key, size) in get(Field::Item).unwrap_or("").split([',', ';', '(', ')', '/', '|']).filter_map(measure) {
+        if !specs.contains_key(key) && key != "warranty_years" {
+            specs.insert(key.into(), py::float(size));
+        }
+    }
     let stock = get(Field::Available);
     let available = stock.map(|s| {
         let s = s.to_lowercase();
@@ -540,6 +603,132 @@ fn candidate(cells: &Cells, source_ref: &Value, locator: &str, asked: Option<f64
     Some(py::dict(&out))
 }
 
+/// `Warranty: 3 years. Payment terms: Net 30.` holds two labelled values.
+fn sentences(line: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for part in line.split(". ") {
+        let starts = split_label(part.trim()).is_some_and(|(k, _)| field(k).is_some());
+        match out.last_mut() {
+            Some(last) if !starts => {
+                last.push_str(". ");
+                last.push_str(part);
+            }
+            _ => out.push(part.trim().to_string()),
+        }
+    }
+    out
+}
+
+fn undecorated(line: &str) -> &str {
+    line.trim().trim_matches(['#', '*', '_', ' '])
+}
+
+/// A quote says so in a title line, not only somewhere in its prose.
+fn titled_quote(lines: &[&str]) -> bool {
+    lines.iter().map(|l| undecorated(l)).any(|l| {
+        let named = LETTERHEAD_RE.captures(l).is_some_and(|c| c[1].len() < l.len());
+        py::chars(l) <= 80 && (QUOTE_TITLE_RE.is_match(l) || named)
+    })
+}
+
+/// The supplier named at the top of its own quote.
+fn letterhead(lines: &[&str]) -> Option<String> {
+    let top = lines.iter().map(|l| undecorated(l)).filter(|l| !l.is_empty()).take(3);
+    for line in top {
+        let name = LETTERHEAD_RE.captures(line).map(|c| c[1].trim().to_string()).unwrap_or_default();
+        if name.is_empty() || QUOTE_TITLE_RE.is_match(&name) {
+            continue;
+        }
+        let plain = name.chars().any(char::is_alphabetic) && py::chars(&name) <= 60 && !name.contains(':');
+        let sentence = name.ends_with(['.', ',', '?', '!']) && !name.ends_with("Inc.") && !name.ends_with("Co.") && !name.ends_with("Ltd.");
+        let other = field(&name).is_some() || date(&name).is_some() || tokens(&name).iter().any(|t| t.marked);
+        return (plain && !sentence && !other).then_some(name);
+    }
+    None
+}
+
+fn money_field(label: &str) -> Option<Field> {
+    field(label).filter(|f| matches!(f, Field::Price | Field::Total | Field::Shipping | Field::Setup | Field::Tax))
+}
+
+/// The amounts of a quote whose table lost its columns, as many PDFs do. Nothing is paired by
+/// position alone: each line must multiply out, and the parts must add up to the total.
+fn flowed_quote(lines: &[&str]) -> Option<(Vec<Vec<String>>, Cells)> {
+    let same = |a: f64, b: f64| (a - b).abs() < 0.011;
+    // Amounts in reading order, each with the line it stands on.
+    let mut run: Vec<(usize, usize, Token)> = vec![];
+    for (i, line) in lines.iter().enumerate() {
+        for found in AMOUNT_RE.captures_iter(line).zip(tokens(line)) {
+            run.push((i, found.0.get(0).expect("match").start(), found.1));
+        }
+    }
+    let mut items = vec![];
+    let mut sum = 0.0;
+    let mut at = 0;
+    let mut end = 0;
+    while at + 2 < run.len() {
+        let (q, u, a) = (&run[at], &run[at + 1], &run[at + 2]);
+        let read = q.2.value.zip(u.2.value).zip(a.2.value).filter(|((n, unit), whole)| {
+            !q.2.marked && u.2.marked && a.2.marked && *n >= 1.0 && n.fract() == 0.0 && same(n * unit, *whole)
+        });
+        let Some(((count, unit), whole)) = read else {
+            at += 1;
+            continue;
+        };
+        let beside = lines[q.0][..q.1].trim();
+        let above = lines[..q.0].iter().rev().map(|l| undecorated(l)).find(|l| !l.is_empty()).unwrap_or("");
+        let name = if beside.is_empty() { above } else { beside };
+        if name.is_empty() || field(name).is_some() || !name.chars().any(char::is_alphabetic) {
+            return None;
+        }
+        items.push(vec![name.to_string(), py::format_g(count, 12), format!("{unit:.2}"), format!("{whole:.2}")]);
+        sum += whole;
+        end = a.0;
+        at += 3;
+    }
+    if items.is_empty() {
+        return None;
+    }
+    // The summary: `Shipping $120.00` on one line, or a run of labels and then their amounts.
+    let mut summary: Vec<(String, f64)> = vec![];
+    let mut waiting: Vec<String> = vec![];
+    let mut next = 0;
+    for line in lines[end + 1..].iter().map(|l| undecorated(l)).filter(|l| !l.is_empty()) {
+        let found = tokens(line);
+        let label = AMOUNT_RE.find(line).map(|m| line[..m.start()].trim().trim_end_matches(':')).unwrap_or(line);
+        let value = found.first().filter(|t| found.len() == 1 && t.marked).and_then(|t| t.value);
+        match (money_field(label), value) {
+            (Some(_), Some(value)) => summary.push((label.to_string(), value)),
+            (Some(_), None) if found.is_empty() => waiting.push(label.to_string()),
+            (None, Some(value)) if label.is_empty() && next < waiting.len() => {
+                summary.push((waiting[next].clone(), value));
+                next += 1;
+            }
+            _ => {}
+        }
+    }
+    let of = |wanted: Field| summary.iter().find(|(k, _)| field(k) == Some(wanted)).map(|(_, v)| *v);
+    let parts: f64 = summary.iter().filter(|(k, _)| matches!(field(k), Some(Field::Shipping | Field::Setup | Field::Tax))).map(|(_, v)| v).sum();
+    let proven = next == waiting.len()
+        && of(Field::Price).is_none_or(|x| same(x, sum))
+        && of(Field::Total).map_or(summary.is_empty(), |x| same(x, sum + parts));
+    proven.then(|| {
+        let labels = summary.iter().filter(|(k, _)| field(k) != Some(Field::Price)).map(|(k, v)| (k.clone(), format!("{v:.2}"))).collect();
+        (items, labels)
+    })
+}
+
+/// Rows that each carry their own terms and no total are alternatives, not parts of one order.
+fn alternatives(columns: &[String], body: &[Vec<String>]) -> bool {
+    let has = |wanted: Field| columns.iter().any(|c| field(c) == Some(wanted));
+    let summed = body.iter().any(|r| r.iter().any(|c| money_field(c).is_some()));
+    let terms = columns.iter().any(|c| match field(c) {
+        Some(f) => matches!(f, Field::LeadTime | Field::Warranty | Field::Available | Field::DeliveryDate | Field::ValidUntil),
+        None => !c.is_empty(),
+    });
+    body.len() > 1 && !summed && !has(Field::Quantity) && !has(Field::Total) && terms
+}
+
 /// Every supplier option one document holds.
 fn options(document: &Value, asked: Option<f64>) -> Vec<Obj> {
     let body = py::text_or_empty(&document["text"]);
@@ -564,7 +753,8 @@ fn options(document: &Value, asked: Option<f64>) -> Vec<Obj> {
         };
     }
     let (tables, lines) = markdown_tables(&body);
-    let mut labels: Cells = lines
+    let parts: Vec<String> = lines.iter().flat_map(|l| sentences(l)).collect();
+    let mut labels: Cells = parts
         .iter()
         .filter_map(|l| split_label(l.trim_start_matches(['-', '*', '•', '#', ' ']).trim()))
         .map(|(k, v)| (k.trim_matches(['*', '_', ' ']).to_string(), v.trim().trim_matches(['*', '_', ' ']).to_string()))
@@ -583,10 +773,46 @@ fn options(document: &Value, asked: Option<f64>) -> Vec<Obj> {
     if !found.is_empty() {
         return found;
     }
+    let known = |labels: &Cells, f: Field| labels.iter().any(|(k, _)| field(k) == Some(f));
+    if !known(&labels, Field::Vendor) && titled_quote(&lines) {
+        labels.extend(letterhead(&lines).map(|name| ("Supplier".into(), name)));
+    }
+    if !known(&labels, Field::ValidUntil) {
+        let issued = labels.iter().find(|(k, _)| field(k) == Some(Field::QuoteDate)).and_then(|(_, v)| date(v));
+        let days = VALID_FOR_RE.captures(&body).and_then(|c| c[1].parse().ok()).map(chrono::Days::new);
+        let until = VALID_UNTIL_RE.captures(&body).and_then(|c| date(&c[1])).or_else(|| issued.zip(days).and_then(|(d, n)| d.checked_add_days(n)));
+        labels.extend(until.map(|d| ("Valid until".into(), d.to_string())));
+    }
+    if let ([(columns, body)], true) = (items.as_slice(), known(&labels, Field::Vendor)) {
+        if alternatives(columns, body) {
+            let shared = |row: &Cells| labels.iter().filter(|(k, _)| field(k).is_none_or(|f| !row.iter().any(|(r, _)| field(r) == Some(f)))).cloned().collect::<Cells>();
+            return body
+                .iter()
+                .enumerate()
+                .map(|(i, r)| {
+                    let mut cells = zip(columns, r);
+                    let more = shared(&cells);
+                    cells.extend(more);
+                    (format!("table row {}", i + 1), cells)
+                })
+                .filter(|(_, cells)| priced(cells))
+                .filter_map(make)
+                .collect();
+        }
+    }
     for (columns, body) in &items {
         line_items(columns, body, &mut labels);
     }
-    let named = labels.iter().any(|(k, _)| field(k) == Some(Field::Vendor));
+    let amounts = [Field::Price, Field::UnitPrice, Field::Total, Field::AnnualSoftware, Field::MonthlySoftware];
+    if known(&labels, Field::Vendor) && !amounts.iter().any(|f| known(&labels, *f)) {
+        if let Some((rows, summary)) = flowed_quote(&lines) {
+            labels.extend(summary);
+            line_items(&["Item", "Qty", "Unit price", "Amount"].map(String::from), &rows, &mut labels);
+        } else if titled_quote(&lines) && AMOUNT_RE.captures_iter(&body).any(|c| c.get(2).is_some()) {
+            return vec![];
+        }
+    }
+    let named = known(&labels, Field::Vendor);
     if named && priced(&labels) { make(("document".into(), labels)).into_iter().collect() } else { vec![] }
 }
 
@@ -635,7 +861,9 @@ pub fn read(documents: &[Value], warnings: &[Value], request_name: &Value, quant
             ("Background".into(), "Property options are read from JSON files only.")
         } else {
             let found = options(document, asked);
-            if found.is_empty() {
+            if found.is_empty() && titled_quote(&markdown_tables(&text(&document["text"])).1) {
+                ("Not compared".into(), "This looks like a quote, but its supplier or amounts could not be read exactly. Add them as a quotes.csv row or as \"Supplier:\" and \"Price:\" lines.")
+            } else if found.is_empty() {
                 ("Background".into(), "No supplier and price were found. To compare it, add a quotes.csv row or \"Supplier:\" and \"Price:\" lines.")
             } else {
                 let label = count_label(found.len());
@@ -738,6 +966,69 @@ mod tests {
         let found = &read_one("fabrikam.pdf", ".pdf", &quote("5,606.25"))[0];
         assert_eq!(found["other_acquisition_cost"], 250.0);
         assert!(text(&found["quote_questions"][0]).contains("5,356.25") && text(&found["quote_questions"][0]).contains("5,606.25"));
+    }
+
+    const FLOWED: &str = "Harbor Computers\n\n210 Quay Street\nsales desk\n\nQuotation HC-2207\n\nDate: December 28, 2026\n\nDescription\n\nQty Unit price\n\nAmount\n\nTravelBook 14 laptop, 16 GB RAM, 512 GB SSD, 1.3 kg\n\n12\n\n$1,190.00 $14,280.00\n\nSubtotal\n\nShipping\n\nSales tax\n\nTotal\n\n$14,280.00\n\n$120.00\n\n$1,071.00\n\n$15,471.00\n\nDelivery: 10 business days after order. Warranty: 3 years on-site. Payment terms: Net 30.\nThis quote is valid for 30 days.\n";
+
+    #[test]
+    fn a_pdf_that_lost_its_columns_is_read_when_the_sums_prove_it() {
+        let found = &read_one("harbor.pdf", ".pdf", FLOWED)[0];
+        assert_eq!((&found["vendor"], &found["quantity"], &found["unit_price"]), (&json!("Harbor Computers"), &json!(12.0), &json!(1190.0)));
+        assert_eq!((&found["quote_subtotal"], &found["shipping_cost"], &found["sales_tax_estimate"]), (&json!(14280.0), &json!(120.0), &json!(1071.0)));
+        assert_eq!((&found["lead_time_business_days"], &found["warranty_years"], &found["quote_valid_until"]), (&json!(10.0), &json!(3.0), &json!("2027-01-27")));
+        assert_eq!((&found["specifications"]["system_ram_gb"], &found["specifications"]["storage_tb"]), (&json!(16.0), &json!(0.512)));
+        assert_eq!(found["quote_questions"], json!([]));
+        // One line per row reads the same.
+        let rows = "Harbor Computers\nQuote 7\nDesk 10 $400.00 $4,000.00\nLamp 5 $20.00 $100.00\nShipping $50.00\nTotal $4,150.00\n";
+        let found = &read_one("rows.pdf", ".pdf", rows)[0];
+        assert_eq!((&found["name"], &found["quote_subtotal"], &found["shipping_cost"]), (&json!("Desk and 1 more"), &json!(4100.0), &json!(50.0)));
+    }
+
+    #[test]
+    fn a_photographed_quote_is_read_from_its_recognized_table() {
+        let text = html_tables("# Harbor Computers\n\n## Quotation HC-2207\n\nValid until: January 22, 2027\n\n<table>\n<thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead>\n<tbody><tr><td>TravelBook 14 &amp; dock, 16 GB RAM</td><td>12</td><td>$1,190.00</td><td>$14,280.00</td></tr>\n<tr><td colspan=\"3\">Shipping</td><td>$120.00</td></tr><tr><td colspan=\"3\">Total</td><td>$14,400.00</td></tr></tbody></table>\n\nDelivery: 10 business days after order.");
+        let found = &read_one("harbor.png", ".png", &text)[0];
+        assert_eq!((&found["vendor"], &found["name"]), (&json!("Harbor Computers"), &json!("TravelBook 14 & dock, 16 GB RAM")));
+        assert_eq!((&found["quantity"], &found["quote_subtotal"], &found["shipping_cost"]), (&json!(12.0), &json!(14280.0), &json!(120.0)));
+        assert_eq!(found["quote_questions"], json!([]));
+    }
+
+    #[test]
+    fn amounts_that_do_not_add_up_are_never_paired() {
+        for (from, to) in [("$15,471.00", "$15,971.00"), ("$1,190.00 $14,280.00", "$1,190.00 $14,820.00"), ("\n\n$120.00", "")] {
+            let changed = FLOWED.replace(from, to);
+            let result = read(&[document("harbor.pdf", ".pdf", &changed)], &[], &Value::Null, &Value::Null, true);
+            assert_eq!(result["candidates"], json!([]), "{to}");
+            assert_eq!(result["files"][0]["used_as"], "Not compared");
+        }
+    }
+
+    #[test]
+    fn models_offered_side_by_side_stay_separate() {
+        let found = read_one("summit.pdf", ".pdf",
+            "Summit IT\nQuote S-19, valid until January 15, 2027\n| Model | RAM | Unit price | Shipping | Warranty |\n| --- | --- | --- | --- | --- |\n| Note A | 8 GB | $890.00 | $95.00 | 1 year |\n| Note B | 16 GB | $1,240.00 | $95.00 | 2 years |\n");
+        assert_eq!(found.len(), 2);
+        assert_eq!((&found[1]["vendor"], &found[1]["name"], &found[1]["unit_price"]), (&json!("Summit IT"), &json!("Note B"), &json!(1240.0)));
+        assert_eq!((&found[1]["quote_valid_until"], &found[1]["specifications"]["system_ram_gb"]), (&json!("2027-01-15"), &json!(16.0)));
+    }
+
+    #[test]
+    fn a_heading_names_the_supplier_only_on_a_quote() {
+        let name = |text: &str| read_one("q.txt", ".txt", text).first().map(|c| c["vendor"].clone());
+        assert_eq!(name("Quote from Summit IT\nItem: Laptop\nPrice: $900\n"), Some(json!("Summit IT")));
+        assert_eq!(name("Summit IT - Quotation\nItem: Laptop\nPrice: $900\n"), Some(json!("Summit IT")));
+        assert_eq!(name("QUOTATION\nSummit IT Inc.\nItem: Laptop\nPrice: $900\n"), Some(json!("Summit IT Inc.")));
+        assert_eq!(name("Meeting notes\nThe quote was high.\nItem: Laptop\nPrice: $900\n"), None);
+        assert_eq!(name("Quote 12\nTo: Contoso\nItem: Laptop\nPrice: $900\n"), None);
+    }
+
+    #[test]
+    fn delivery_time_is_not_a_delivery_charge() {
+        let found = |line: &str| read_one("q.txt", ".txt", &format!("Supplier: Litware\nPrice: $980\n{line}\n"))[0].clone();
+        let days = found("Delivery: 10 business days");
+        assert_eq!((&days["shipping_cost"], &days["lead_time_business_days"]), (&Value::Null, &json!(10.0)));
+        assert_eq!(found("Delivery: by January 15, 2027")["delivery_date"], "2027-01-15");
+        assert_eq!(found("Delivery: $25 in 3 days")["shipping_cost"], 25.0);
     }
 
     #[test]

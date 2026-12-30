@@ -94,6 +94,11 @@ class Host:
             prefix = "source-files/" + row["sha256"]
             content = self.store.commit_bytes(prefix + "/chunks/0", data, kind="block_input_chunk", mode=0o644).to_dict()
             return {"content": content}
+        if op == "skill.docs-to-markdown.convert":
+            # The staged bytes stand in for the text the document skill extracts from a PDF.
+            data = self.store.path(json.loads(args[0])["content_ref"]["path"]).read_bytes()
+            return {"original_sha256": hashlib.sha256(data).hexdigest(), "markdown": data.decode(),
+                    "extraction_method": "markitdown", "warnings": []}
         if op == "skill.web-report.render":
             from mn_web_report_skill import wit as web
             return web.render(**json.loads(args[0]))
@@ -321,6 +326,38 @@ def test_supplier_quotes_become_a_decision(example):
     assert not any("Payment terms" in prompt or "QUOTE 2026-1187" in prompt for prompt in host.calls)
 
 
+def test_pdf_quotes_in_the_suppliers_own_layout_are_compared(prepared, tmp_path):
+    # Text as the document skill extracts it: one PDF loses its columns and joins "fi".
+    harbor = ("Harbor Computers\n\nQuotation HC-2207\n\nValid until: January 22, 2099\n\nDescription\n\nQty Unit price\n\n"
+              "Amount\n\nTravelBook 14, 16 GB RAM, 512 GB SSD\n\n12\n\n$1,190.00 $14,280.00\n\nSubtotal\n\nShipping\n\n"
+              "Sales tax\n\nTotal\n\n$14,280.00\n\n$120.00\n\n$1,071.00\n\n$15,471.00\n\nDelivery: 10 business days.\n")
+    summit = ("Summit IT\nQuote S-19\n| Model | RAM | Storage | Unit price | Shipping | Warranty |\n| --- | --- | --- | --- | --- | --- |\n"
+              "| SlimNote A | 8 GB | 256 GB | $890.00 | $95.00 | 1 year |\n| SlimNote B | 16 GB | 512 GB | $1,240.00 | $95.00 | 2 years |\n")
+    unproven = harbor.replace("Harbor Computers", "Quill O\ufb03ce").replace("$15,471.00", "$15,971.00")
+    final, files, *_ = _market(prepared, tmp_path, {"harbor.pdf": harbor, "summit.pdf": summit, "quill.pdf": unproven},
+                               item_description="12 laptops with at least 16 GB RAM and 512 GB storage, under $18,000")
+    options = {o["option"]: o for o in final["decision_support"]["options"]}
+    assert {n: o["upfront_cost"] for n, o in options.items()} == {
+        "SlimNote B (Summit IT)": 14975.0, "TravelBook 14, 16 GB RAM, 512 GB SSD (Harbor Computers)": 15471.0,
+        "SlimNote A (Summit IT)": 10775.0}
+    assert sorted(options["SlimNote A (Summit IT)"]["not_met"]) == ["at least 16 GB RAM", "at least 512 GB storage"]
+    assert "| quill.pdf | Not compared |" in files["procurement_manager_report.md"]
+
+
+def test_a_photographed_quote_is_compared_from_its_recognized_text(prepared, tmp_path):
+    # The runtime's text-recognition model returns tables as HTML.
+    photo = ("# Harbor Computers\n\n## Quotation HC-2207\n\nValid until: January 22, 2099\n\n<table>\n  <thead>\n    <tr>\n"
+             "      <th>Description</th>\n      <th>Qty</th>\n      <th>Unit price</th>\n      <th>Amount</th>\n    </tr>\n  </thead>\n"
+             "  <tbody>\n    <tr>\n      <td>TravelBook 14, 16 GB RAM</td>\n      <td>12</td>\n      <td>$1,190.00</td>\n"
+             "      <td>$14,280.00</td>\n    </tr>\n    <tr>\n      <td colspan=\"3\">Shipping</td>\n      <td>$120.00</td>\n    </tr>\n"
+             "    <tr>\n      <td colspan=\"3\">Sales tax</td>\n      <td>$1,071.00</td>\n    </tr>\n    <tr>\n"
+             "      <td colspan=\"3\">Total</td>\n      <td>$15,471.00</td>\n    </tr>\n  </tbody>\n</table>\n")
+    final, files, *_ = _market(prepared, tmp_path, {"harbor.png": photo}, item_description="12 laptops with at least 16 GB RAM")
+    option, = final["decision_support"]["options"]
+    assert (option["supplier"], option["upfront_cost"], option["status"]) == ("Harbor Computers", 15471.0, "Met")
+    assert "| harbor.png | 1 option |" in files["procurement_manager_report.md"]
+
+
 def test_the_page_offers_the_questions_as_copies(example):
     *_, store = example("supplier_quotes")
     page = (store.run_dir / "web/index.html").read_text()
@@ -435,6 +472,21 @@ def test_model_wording_reaches_the_report_without_changing_the_result(prepared, 
     assert "## Analyst notes" in files["procurement_manager_report.md"]
     assert "keeps the most room in the budget" in files["procurement_manager_report.md"]
     assert final["candidate_comparisons"][0]["tco"]["landed_acquisition_cost"] == 4501.23
+
+
+def test_notes_name_options_and_never_show_internal_fields(prepared, tmp_path):
+    answer = _answers(decision_rationale="maple-devices-worklite-14 leaves room to add shipping.",
+                      risk_interpretation="One option fails min_storage_tb.",
+                      negotiation_points=["Ask maple-devices-worklite-14 for faster delivery.", "Check authoritative_metrics."])
+    # Only the report writer answers; the earlier phases keep their calculated wording.
+    final, files, _ = _market(prepared, tmp_path, "supplier_quotes",
+                              model=lambda system, prompt: answer(system, prompt) if "decision_rationale" in prompt else {"__fallback__": True})
+    notes, report = final["analyst_notes"], files["procurement_manager_report.md"]
+    assert notes["decision_rationale"] == "WorkLite 14 (Maple Devices) leaves room to add shipping."
+    assert notes["negotiation_points"] == ["Ask WorkLite 14 (Maple Devices) for faster delivery."]
+    assert "risk_interpretation" not in notes and "min_storage_tb" not in report and "maple-devices" not in report
+    # Only the supplier that left a cost out is asked for it.
+    assert "Get the shipping for WorkLite 14 (Maple Devices), which the supplier has not quoted." in report
 
 
 def test_invented_claims_are_dropped_and_reported(prepared, tmp_path):

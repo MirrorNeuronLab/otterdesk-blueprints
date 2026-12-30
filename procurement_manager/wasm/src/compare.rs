@@ -735,6 +735,7 @@ pub fn analyze_total_cost(state: &mut Value, config: &Value) -> Result<()> {
     fallback["_metric_refs"] = json!(metric_refs);
     let contract = json!({
         "summary": "string",
+        "metric_refs": "in every list below, only exact keys copied from authoritative_metrics, or an empty list",
         "primary_cost_drivers": "list of candidate_id, metric_refs, explanation",
         "scenario_insights": "list of candidate_id, scenario_name, metric_refs, interpretation",
         "assumption_sensitivities": "list of assumption_key, direction, why, verification_needed, metric_refs",
@@ -815,34 +816,36 @@ pub fn risk_review(comparisons: &[Value], purchase_type: &str) -> (Vec<Value>, V
     } else {
         &[]
     };
-    let mut gaps = gaps.to_vec();
+    let mut gaps: Vec<String> = gaps.iter().map(|g| g.to_string()).collect();
     if !property {
         if comparisons.is_empty() {
-            gaps.push("Add at least one supplier quote with a price.");
+            gaps.push("Add at least one supplier quote with a price.".into());
         }
         if comparisons.iter().any(|c| c["source_type"] != "supplier_quote") {
-            gaps.push("Refresh public prices, stock and terms, then get a written quote. A listing is not a reserved price.");
+            gaps.push("Refresh public prices, stock and terms, then get a written quote. A listing is not a reserved price.".into());
         }
-        if comparisons.iter().any(|c| truthy(&c["costs_not_quoted"])) {
-            gaps.push("Get the costs that suppliers have not quoted, such as shipping and sales tax.");
+        // Named per option: a general reminder reads as if every supplier left these out.
+        for option in comparisons.iter().filter(|c| truthy(&c["hard_constraints_passed"]) && truthy(&c["costs_not_quoted"])).take(4) {
+            let costs = list(&option["costs_not_quoted"]).iter().map(text).collect::<Vec<_>>().join(" and ");
+            gaps.push(format!("Get the {costs} for {}, which the supplier has not quoted.", decision::option_name(option)));
         }
         if purchase_type == "computer" {
-            gaps.push("Get written confirmation of the exact GPU, memory, storage, power supply, operating system and warranty.");
-            gaps.push("Test your own workload, then check power, cooling, network and software licences.");
+            gaps.push("Get written confirmation of the exact GPU, memory, storage, power supply, operating system and warranty.".into());
+            gaps.push("Test your own workload, then check power, cooling, network and software licences.".into());
         } else if !comparisons.is_empty() {
-            gaps.push("Get written confirmation of the exact item, quantity, warranty and return terms.");
+            gaps.push("Get written confirmation of the exact item, quantity, warranty and return terms.".into());
         }
         let assumed = |k: &str| comparisons.iter().any(|c| c["tco"][k].as_f64().unwrap_or(0.0) > 0.0);
         if assumed("annual_downtime_exposure") || assumed("residual_value") || assumed("internal_implementation_cost") {
-            gaps.push("Replace the planning assumptions for labor, use, downtime, upkeep and resale value with your own.");
+            gaps.push("Replace the planning assumptions for labor, use, downtime, upkeep and resale value with your own.".into());
         }
         if comparisons.iter().any(|c| list(&c["acquisition_method_analysis"]).iter().any(|m| m["method"] != "cash" && m["status"] == "modeled")) {
-            gaps.push("Confirm fees, early payoff, return and buyout terms before you finance or lease.");
+            gaps.push("Confirm fees, early payoff, return and buyout terms before you finance or lease.".into());
         }
     }
     (
         py::unique_strings(flags).into_iter().map(Value::from).collect(),
-        gaps.iter().map(|g| Value::from(*g)).collect(),
+        gaps.into_iter().map(Value::from).collect(),
     )
 }
 
@@ -887,6 +890,8 @@ pub fn review_purchase_risks(state: &mut Value, config: &Value) -> Result<()> {
     let contract = json!({
         "overall_posture": "low, moderate, high, or indeterminate",
         "material_risks": "list of candidate_id, category, severity, reason, mitigation, owner_role, blocks_commitment, evidence_refs",
+        "severity": "for each material risk: low, moderate, high, critical, or indeterminate",
+        "evidence_refs": "for each material risk: only values from allowed_source_refs, or an empty list",
         "deal_breakers": "list of strings", "negotiation_points": "list of strings", "verification_plan": "list of strings",
         "source_refs": "list drawn from allowed_source_refs",
     });

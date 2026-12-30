@@ -256,15 +256,37 @@ pub fn render_markdown(artifact: &Value) -> Result<String> {
     let flags = arr(&artifact["risk_flags"]);
     if !flags.is_empty() {
         lines.extend(["".into(), "## Risk flags".into(), "".into()]);
-        lines.extend(flags.iter().map(|f| format!("- {}", esc(f))));
+        let options = arr(&artifact["candidate_comparisons"]);
+        lines.extend(flags.iter().map(|flag| {
+            let flag = text(flag);
+            let named = flag.split_once(": ").and_then(|(id, rest)| {
+                options.iter().find(|o| o["candidate_id"] == id).map(|o| format!("{}: {rest}", decision::option_name(o)))
+            });
+            format!("- {}", case::escape(&named.unwrap_or(flag)))
+        }));
     }
     let hidden = ["inputs.json", "events.jsonl", "result.json", "knowledge/"];
-    let sources: Vec<Value> = arr(&artifact["source_refs"]).into_iter().filter(|s| !hidden.contains(&text(s).as_str())).collect();
+    // A page that was blocked or failed supports nothing, so only pages that were read are sources.
+    let pages = arr(&artifact["evidence"]["public_sources"]);
+    let sources: Vec<Value> = arr(&artifact["source_refs"]).into_iter().filter(|s| !hidden.contains(&text(s).as_str())).filter_map(|s| {
+        let mut records = pages.iter().filter(|p| p["source_ref"] == s).peekable();
+        if records.peek().is_none() {
+            return Some(s);
+        }
+        let read = records.find(|p| p["status"] == "observed")?;
+        let (title, url) = (py::text_or_empty(&read["title"]), py::text_or_empty(&read["url"]));
+        Some(if title.is_empty() { url } else { format!("{title}: {url}") }.into())
+    }).collect();
     lines.extend(["".into(), "## Sources".into(), "".into()]);
     if sources.is_empty() {
         lines.push("- No source references recorded.".into());
     }
     lines.extend(sources.iter().map(|s| format!("- {}", esc(s))));
+    let failed = |w: &Value| w["skill"] == "agent-browser" && w["status"] == "failed";
+    let tried = !pages.is_empty() || list(&artifact["warnings"]).iter().any(failed);
+    if tried && !pages.iter().any(|p| p["status"] == "observed") {
+        lines.extend(["".into(), "No public web page could be read in this run. The figures come only from your files, and any links above were not checked.".into()]);
+    }
     lines.extend(["".into(), "## About this report".into(), "".into(),
         "I compared options only. I did not contact suppliers, accept a quote, place an order or spend money.".into(),
         format!("Confidence in the recommendation: {}. Compared as of {}.", text(&artifact["confidence"]), or_text(&artifact["request_source"]["as_of"], "an unrecorded date")),
@@ -479,6 +501,25 @@ fn web_document(artifact: &Value) -> Value {
         "sections": sections, "copies": copies})
 }
 
+/// A note a buyer can read: options by name, and nothing that still carries an internal field name.
+fn plain_note(note: &Value, names: &[(String, String)]) -> Option<Value> {
+    static INTERNAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b[a-z]+(?:_[a-z0-9]+)+\b").expect("pattern"));
+    let named = |source: &str| {
+        let mut ordered: Vec<_> = names.iter().filter(|(id, _)| !id.is_empty()).collect();
+        ordered.sort_by_key(|(id, _)| std::cmp::Reverse(id.len()));
+        let text = ordered.iter().fold(source.to_string(), |text, (id, name)| text.replace(id.as_str(), name));
+        (!INTERNAL.is_match(&text)).then_some(text)
+    };
+    match note {
+        Value::String(source) => named(source).map(Value::from),
+        Value::Array(items) => {
+            let kept: Vec<Value> = items.iter().filter_map(|i| named(&text(i))).map(Value::from).collect();
+            (!kept.is_empty()).then_some(Value::Array(kept))
+        }
+        _ => None,
+    }
+}
+
 fn published(value: &Value) -> String {
     py::dumps(value, py::PUBLISHED)
 }
@@ -582,8 +623,10 @@ pub fn publish_report(run_id: &str, config: &Value, audit: &Value, case_review: 
     fin["decision_analysis"] = decision.clone();
     fin["report_narrative"] = narrative.clone();
     // Only wording the model wrote; the standard wording repeats what the report calculates.
+    let names: Vec<(String, String)> = comparisons.iter().map(|c| (text(&c["candidate_id"]), decision::option_name(c))).collect();
     fin["analyst_notes"] = py::dict(&narrative).into_iter()
         .filter(|(k, v)| matches!(k.as_str(), "decision_rationale" | "financial_interpretation" | "risk_interpretation" | "negotiation_points") && *v != standard[k])
+        .filter_map(|(k, v)| plain_note(&v, &names).map(|v| (k, v)))
         .collect::<Obj>().into();
     fin["llm_generation"] = or_empty_obj(&state["llm_generation"]);
     if let Some(packet) = &case_packet {

@@ -25,6 +25,12 @@ files. A price is never guessed: an unreadable price leaves the option unpriced,
 a missing charge is "Not quoted", and an ambiguous total becomes a supplier
 question. Currencies are not converted.
 
+Without a "Supplier" label, a file titled as a quote takes its supplier from the
+name at its top. When a PDF loses its table layout, amounts are paired only if
+each line multiplies out and the parts add up to the stated total. Otherwise the
+file is listed as "Not compared". Models with their own terms and no total are
+separate options, not parts of one order.
+
 `analysis` carries company planning assumptions separately from sourced facts:
 the horizon, discount and tax rates, utilization, energy/fuel, loaded labor,
 downtime, maintenance, residual value, and scenario values. Defaults carry only
