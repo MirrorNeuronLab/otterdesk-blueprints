@@ -1,3 +1,3 @@
 fn main() -> std::process::ExitCode {
-    mn_sdk_verification::specialist_command("functional")
+    software_verification_evidence::specialist::command("functional")
 }

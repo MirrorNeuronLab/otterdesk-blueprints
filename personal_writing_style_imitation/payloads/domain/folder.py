@@ -1,6 +1,7 @@
 """Read a changing folder of writing and convert only the files that changed."""
 
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -29,6 +30,13 @@ class Sample:
     kind: str
     draft: str = ""
     subject: str = ""
+
+
+def author_addresses(authors):
+    addresses = sorted({address.strip().casefold() for address in authors})
+    if any(not re.fullmatch(r"[^@\s]+@[^@\s]+", address) for address in addresses):
+        raise ValueError("Provide full email addresses for the target author.")
+    return addresses
 
 
 def mail_samples(path, authors):

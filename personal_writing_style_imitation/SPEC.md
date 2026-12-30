@@ -22,6 +22,14 @@ Only one learning process runs per profile. Retention applies to adapters that l
 
 Continuous learning runs in the local CLI, not in a Run. The Run's sandbox has neither a GPU nor access to the writing folder.
 
+## Sent mail
+
+`sent_mail.py` runs on the author's Mac and needs no profile. It starts one Computer Use run through the public `mn blueprint run` command, scoped to the Mail app, with a fixed task: save the Sent mailbox as raw messages under a unique name in Downloads. The task forbids sending, changing and deleting mail. Computer Use applies its own safety rules to every step.
+
+The two blueprints share only that task and the exported file. The screen model never transcribes mail, because the learner needs the exact wording. Code, not the screen model, enforces "sent only": keep a message when its single `From` address is one of the author's. Store the author's own text, address, subject and message IDs. Leave out recipients, attachments and quoted mail.
+
+Merge by message ID and replace the collection atomically, so a repeated or partial export removes nothing. Delete only the export with the unique name, and only after its messages are saved. An export supplied by the author stays. A file that is not a mailbox, or that holds no mail from the author, changes nothing.
+
 ## Execution boundary
 
 The Native runner block runs on the operator's own computer, in the sandbox, and may write only to the private writing store. It finds that store in the account's home folder, not in the worker's HOME. On Linux the sandbox exposes no GPU devices, so real training and generation use the local CLI. A `--fake-llm` run rehearses the saved request without loading Gemma and leaves the request queued. Document conversion and Axolotl subprocess execution use the operator’s local Python sandbox and private data directory. The CLI uses the existing Axolotl installation and pre-cached model. Runtime inputs accept only local queue identifiers. The platform handles execution and completion.

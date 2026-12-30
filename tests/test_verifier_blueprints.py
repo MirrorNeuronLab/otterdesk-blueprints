@@ -17,12 +17,14 @@ def test_catalog_compiles_and_boundary_contracts():
     assert definition["mcp"]["profile"] == "mn.mcp.supervision.v1"
     assert definition["metadata"]["web_ui"]["adapter"] == "static_html"
     compiled = compile_blueprint(package).manifest
-    assert len(compiled["workflow"]["steps"]) == 7
+    assert len(compiled["workflow"]["steps"]) == 8
     steps = {s["id"]: s for s in definition["workflow"]["steps"]}
     assert steps["review_software_rules"]["needs"] == ["extract_software_rules"]
     assert steps["verify_software_rules"]["needs"] == ["review_software_rules"]
     assert steps["coordinate_verification"]["needs"] == ["review_software_rules"]
-    assert set(steps["publish_rules_report"]["needs"]) == {"verify_software_rules", "coordinate_verification"}
+    checks = {"verify_software_rules", "coordinate_verification"}
+    assert set(steps["investigate_evidence"]["needs"]) == checks
+    assert set(steps["publish_rules_report"]["needs"]) == {*checks, "investigate_evidence"}
     registry = definition["agents"]["registry"]
     assert set(registry).isdisjoint(s["id"] for s in definition["workflow"]["steps"])
 
@@ -44,11 +46,17 @@ def test_every_step_runs_the_rust_command(name):
 def test_activity_compilation_has_no_hidden_phase_block_or_runner_deadlines():
     compiled = compile_blueprint(read_blueprint(PACKAGE)).manifest
     assert compiled["workflow"]["execution"]["supervision"] == "activity"
-    assert all("timeout_seconds" not in step["control"] for step in compiled["workflow"]["steps"])
+    # Core allows five minutes without progress unless a step says otherwise, and waiting for the
+    # model is not progress. So the steps that ask it state the full 15 minutes, and no other does.
+    asks_model = {"extract_software_rules", "verify_software_rules"}
+    limits = {s["id"]: s["control"]["timeout_seconds"] for s in compiled["workflow"]["steps"] if "timeout_seconds" in s["control"]}
+    assert limits == dict.fromkeys(asks_model, 900)
     assert all("command" not in n["config"] for n in compiled["agents"]["nodes"] if n.get("agent_type") == "executor")
     workers = [node for node in compiled["agents"]["nodes"] if node.get("agent_type") == "executor"]
-    assert len(workers) == 7 + len(compiled["workflow"]["child_workflows"]["coordinate_verification"]["templates"])
-    assert all("timeout_seconds" not in node["config"] for node in workers)
+    assert len(workers) == 8 + sum(len(c["templates"]) for c in compiled["workflow"]["child_workflows"].values())
+    for node in workers:
+        model = "model.generate-json" in node["config"]["wasm_capabilities"]
+        assert node["config"].get("timeout_seconds") == (900 if model else None), node["node_id"]
     assert all(node["config"]["agent_beacon_required"] for node in workers)
 
 

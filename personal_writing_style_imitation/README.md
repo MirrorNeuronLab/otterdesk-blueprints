@@ -51,6 +51,24 @@ Learning keeps the five newest adapters it trained. It also keeps the active ada
 | `learn_tolerance` | 0.02 | How far a score may fall for a new adapter to take over |
 | `keep_adapters` | 5 | Adapters from learning to keep |
 
+## Learn from your sent mail
+
+On the Mac where you use the Mail app, the [Computer Use](../general_computer_use/README.md) co-worker can collect the emails you sent. Set it up first with `mn blueprint add general_computer_use`, and install `mirrorneuron-email-archive-skill` in the Python environment you use here. This step needs no GPU.
+
+```bash
+python sent_mail.py --folder ~/Documents/Writing --author writer@example.com
+```
+
+1. Computer Use opens your Sent mailbox in Mail, selects every message and saves them to one file in Downloads. The run is limited to Mail, and its task forbids sending, deleting and moving mail. Watch it, and answer its questions in the run’s Chat.
+2. This blueprint then reads that file. It keeps a message only if you alone sent it, from an address given with `--author`. Received mail is dropped even if the wrong mailbox was selected.
+3. It adds the new messages to `Sent Mail.mbox` in your writing folder, then deletes the file in Downloads. The collection holds your own text, your address, the subject and the message IDs. It leaves out recipients, attachments and quoted mail.
+
+Run the command again to add newer mail. Messages you delete in Mail stay in the collection; delete `Sent Mail.mbox` to start over. If the writing folder isn’t shared with the GPU host, copy the collection there, for example with `rsync`. Then `learn` it with the same `--author`.
+
+Computer Use keeps private screenshots of its work, and they can show parts of your mail. To avoid that, export the mailbox yourself with **Mailbox > Export…** in Mail and pass it with `--export PATH`. That file is not deleted.
+
+The task uses Mail’s English names for buttons and mailboxes. It has not been run on a real mailbox yet.
+
 ## Import, train, and write
 
 Use these commands to control each stage yourself.

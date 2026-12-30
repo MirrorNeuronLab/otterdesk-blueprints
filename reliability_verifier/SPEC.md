@@ -8,6 +8,10 @@ The standalone workflow captures staged UTF-8 source, executes the approved scop
 
 A passing check needs at least one verified observation. The report lists excluded, blocked and inconclusive work. Pinned external evidence must match the selected suite, cases, target and subject. A retry preserves the first attempt. A changed candidate requires a fresh run. Scope and evidence are confidential and review-only.
 
+## Consultation
+
+An assignment may carry a `consultation` object with `leads`, `rules` and `connections`, and no checks. The reply then adds `connections`. Each has `lead`, `role`, `effect` (`supports`, `reaches` or `gap`), `text` and quoted `places`. This role names the captured tests that run the affected code, and the affected code that no captured test runs. A connection changes no check result, status or verdict. An assignment without the object behaves as before.
+
 ## Formal checks
 
 Code that looks like a retry, lease, outbox or multi-step transaction gets a **design model** check with TLA+. It shows the steps that break the design when a guard is missing. The model is checked, not the code. You can also supply your own `.tla` and `.cfg` files. The contract is in the suite specification under Formal checks.

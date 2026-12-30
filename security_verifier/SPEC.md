@@ -10,6 +10,10 @@ A passing check needs at least one verified observation. The report lists exclud
 
 The authorization view identifies the scope of function-, object-, service- and tenant-level evidence using versioned requirement IDs. The workflow check inspects effective job permissions and mutable action references. Deployment policy and advisory freshness are shown where evidence is available. [OWASP ASVS authorization requirements](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md) · [GitHub Actions secure use](https://docs.github.com/en/actions/reference/security/secure-use).
 
+## Consultation
+
+An assignment may carry a `consultation` object with `leads`, `rules` and `connections`, and no checks. The reply then adds `connections`. Each has `lead`, `role`, `effect` (`supports`, `reaches` or `gap`), `text` and quoted `places`. This role shows which condition, check or policy value the change removed or replaced. A connection changes no check result, status or verdict. An assignment without the object behaves as before.
+
 ## Formal checks
 
 A JSON role and action policy gets an **access policy** check. It proves each access rule that the specification states in the policy's own words, and lists any request that the change newly allows. The contract is in the suite specification under Formal checks.

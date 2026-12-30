@@ -31,13 +31,13 @@ graph and says how to choose one.
 | DeepStream Hotel Tracker | Two checks lead to one monitored live service. |
 | Drug Discovery Research Assistant | Bounded discovery batch: one cycle evaluates five distinct molecules, then review and reporting complete the run. |
 | LiDAR Scene Builder | A sandboxed Wasm header check gates the container that converts the scan. |
-| Litigation Analyst | Fixed parent DAG with LLM-planned child rounds for evidence collection, hypothesis assessment and independent finding review. |
+| Litigation Analyst | Fixed parent DAG with bounded child rounds that test competing explanations for each question, follow up unused records, and end with reviewed case conclusions. |
 | Mac Security Investigator | Serial bounded batch: inspect the Mac and capture unified logs → reconcile evidence history → rate risks and compare with the previous scan → publish the report. |
 | OCR Worker | One step reads every document in a folder. A damaged file is reported without stopping the others. |
 | Personal Writing Style Imitation | One step builds the corpus, trains and writes. |
 | Procurement Manager | Evidence preparation forks to a structured case assessment and an option comparison. The comparison is audited, then the case review joins both before publication. |
 | Software Architecture Advisor | Fixed parent DAG with a bounded, runtime-planned child investigation: commit a round, execute deterministically, then replan from evidence. |
-| Software verifier suite | Capture and approve rules, fork source review and a bounded specialist child workflow, then join both reports. |
+| Software verifier suite | Capture and approve rules, fork source review and a bounded specialist child workflow, join both, then follow the open questions in a second child workflow of consultations and evidence passes before publishing. |
 | Transcription Worker | Serial batch: scan recordings → prepare audio sections → transcribe. |
 | VC Assistant | Ordered evidence preparation, parallel public research with a join, scoring and audit, then one report per company and a batch summary. |
 | Web Lab Operator | A readiness check leads to one monitored Isaac Sim service that runs until paused or stopped. |
@@ -73,7 +73,9 @@ mn-sdk compile ./vc_assistant
 
 ## Litigation Analyst (`litigation_analyst`)
 
-Plan runs `prepare_case_sources` → `build_case_indexes` → `scope_case_review` → `draft_case_questions` → `review_case_questions`. A Core input receipt binds the supervisor's edited questions. Execute runs `investigate_case_evidence` → `write_review_draft`. Each question fans out to collection and an independent counter-search. The assessor follows collection. The reviewer joins both branches, and a round summary joins all question reviews. A later round can open a linked follow-up and send a nonblocking Chat notice.
+Plan runs `prepare_case_sources` → `build_case_indexes` → `draft_case_questions` → `review_case_questions`. A Core input receipt binds the supervisor's edited questions. Execute runs `investigate_case_evidence` → `write_review_draft`.
+
+The investigation is one `bounded_child_rounds` step with a deterministic planner. Within a round each question is a chain: frame explanations → collect → counter-check → connect, once per hop → weigh → assess → review. Two questions run side by side. When the questions and their retries are done, one round searches the case graph for unused records and may add questions. The last round, always kept, maps the reasoning, draws the case conclusions and checks them.
 
 ## GTM advisor (`gtm_advisor`)
 

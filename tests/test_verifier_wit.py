@@ -3,6 +3,7 @@ from hashlib import sha256
 import json
 
 import pytest
+from test_verifier_rules import receipt
 from wit_workflow_fixture import invoke_operation
 
 
@@ -58,14 +59,19 @@ def test_core_plans_each_rust_step_and_honors_the_exact_approval(tmp_path):
     source=catalog/pkg/'examples/sample_inputs'
     m=compile_blueprint(read_blueprint(catalog/pkg)).manifest
     nodes=[n for n in m['agents']['nodes'] if n.get('agent_type')=='executor']
-    assert len(nodes)==12 and {n['config']['runner_module'] for n in nodes}=={'MirrorNeuron.Runner.Wasmtime'}
+    assert len(nodes)==22 and {n['config']['runner_module'] for n in nodes}=={'MirrorNeuron.Runner.Wasmtime'}
     model_steps = [
         n['config'] for n in nodes if 'model.generate-json' in n['config'].get('wasm_capabilities', [])
     ]
-    assert len(model_steps) == 2
+    assert len(model_steps) == 5
     for step in model_steps:
         assert step['agent_beacon_required']
         assert step['beacon_timeout_ms'] == 15 * 60 * 1000
+        # Waiting for the model is not progress, so Core's five-minute default would end a slow answer.
+        assert step['timeout_seconds'] == 15 * 60
+    # Core reads a fixed step's limit from the workflow and a planned step's limit from its worker.
+    limits = {s['id']: s['control'].get('timeout_seconds') for s in m['workflow']['steps']}
+    assert limits['extract_software_rules'] == limits['verify_software_rules'] == 15 * 60
     decisions={}
     calls=[]
     def services(op,args):
@@ -80,7 +86,7 @@ def test_core_plans_each_rust_step_and_honors_the_exact_approval(tmp_path):
             return {'decision':{'action':'finish','status':'unknown','evidence_ids':[],'explanation':'Missing runtime observations.'}}
         if op=='approvals.request':
             req=json.loads(args[0])
-            record={'metadata':req,'state':'answered','receipt':{'answer':{'option_id':'approve'}}}
+            record={'metadata':req,'state':'answered','receipt':receipt('approve')}
             decisions[req['request_id']]=record
             return record
         if op=='approvals.status':
@@ -98,6 +104,10 @@ def test_core_plans_each_rust_step_and_honors_the_exact_approval(tmp_path):
     plans = [json.loads(p.read_text()) for p in rounds]
     assert [p['steps'][0]['input']['role'] for p in plans[:-1]] == ['functional', 'security', 'compatibility', 'reliability']
     assert all(len(p['steps']) == 1 for p in plans[:-1]) and plans[-1]['decision'] == 'stop'
+    # This model proposes no explanation, so the question stays open and the report is still published.
+    reasoning = result['reasoning']
+    assert [c['strength'] for c in reasoning['conclusions']] == ['open']
+    assert set(reasoning['specialists'].values()) == {'local'}
 
 
 def test_rust_review_rejection_stops_before_verification(tmp_path):
@@ -111,7 +121,7 @@ def test_rust_review_rejection_stops_before_verification(tmp_path):
         if op=='model.generate-json':
             return {'complete':True,'rules':[{'statement':'Require a name.','source_ids':['L1']}]}
         if op=='approvals.request':
-            return {'metadata':json.loads(args[0]),'state':'answered','receipt':{'answer':{'option_id':'reject'}}}
+            return {'metadata':json.loads(args[0]),'state':'answered','receipt':receipt('reject')}
         raise AssertionError(op)
     with pytest.raises(RuntimeError,match='supervisor rejected'):
         run_sample('software_verifier_suite',inputs=values,config={'inputs':{'payload':values}},runs_root=tmp_path,run_id='reject',wit_service=service)
@@ -143,7 +153,7 @@ def test_rule_extraction_recovers_smaller_sections_and_discloses_gaps(tmp_path):
         request = json.loads(args[0])
         review = json.loads((directory / request['markdown_review']['artifact_path']).read_text())
         assert 'Unresolved source sections (1)' in review['instructions']
-        return {'metadata': request, 'state': 'answered', 'receipt': {'answer': {'option_id': 'reject'}}}
+        return {'metadata': request, 'state': 'answered', 'receipt': receipt('reject')}
 
     with pytest.raises(RuntimeError, match='supervisor rejected'):
         run_sample('software_verifier_suite', inputs=values, config={'inputs': {'payload': values}},
@@ -281,78 +291,85 @@ def test_native_worker_checks_derived_boundaries_against_the_supervisors_schema(
     assert row["observed"] is True and row["passed"] is False
 
 
-def test_coordinator_waits_for_published_report_before_dispatching_next_specialist(tmp_path):
-    from pathlib import Path
+def test_specialists_review_then_follow_the_open_questions_one_at_a_time(tmp_path):
     from block_workflow_fixture import run_sample
+    from test_verifier_rules import GUARDED, comparison, decision, reviewer
 
     roles = ["functional", "security", "compatibility", "reliability"]
-    rows = {}
-    events = []
-    published = []
-    approvals = {}
+    rule = "A retried request must be queued once."
+    rows, events, runs = {}, [], {role: [] for role in roles}
+
+    def investigate(packet):
+        code, = [f for f in packet["opening_files"] if f["path"] == "queue.py"]
+        guarded = "if request not in queue" in code["text"]
+        return decision("pass", [code["id"]], "supported") if guarded else decision("fail", [code["id"]], "contradicted")
+
+    model = reviewer(investigate, [rule])
 
     def service(who):
         def call(op, args):
-            if op == "model.generate-json":
-                packet, schema = map(json.loads, args[1:])
-                if "rules" in schema["properties"]:
-                    return {"complete": True, "rules": [{
-                        "statement": "Require a nonempty name.", "source_ids": [packet["numbered_lines"][0]["id"]],
-                        "subject": "name", "scope": "product", "modality": "must",
-                        "conditions": [], "requirement_kind": "behavior",
-                    }]}
-                return {"decision": {"action": "finish", "status": "unknown", "evidence_ids": [], "explanation": "Missing runtime observations."}}
-            if op == "approvals.request":
-                request = json.loads(args[0])
-                receipt = {"metadata": request, "state": "answered", "receipt": {"answer": {"option_id": "approve"}}}
-                approvals[request["request_id"]] = receipt
-                return receipt
-            if op == "approvals.status":
-                return approvals[args[0]]
+            if not op.startswith("mailbox."):
+                return model(op, args)
             if op == "mailbox.send":
                 message = json.loads(args[0])
-                recipient = message["recipient_job_id"]
                 if message["kind"] == "assignment":
-                    assert who == "manager" and published == roles[:roles.index(recipient)]
-                    events.append(("assignment", recipient))
+                    # Every earlier assignment has its reply before the next one goes out.
+                    assert who == "manager" and [e for e, _ in events].count("published") == len(events) / 2
+                    events.append(("assignment", message["recipient_job_id"]))
                 else:
-                    assert recipient == "manager" and (tmp_path / who / "web/index.html").is_file()
-                    assert (tmp_path / who / "final_artifact.json").is_file()
+                    assert message["recipient_job_id"] == "manager"
+                    for name in ("web/index.html", "final_artifact.json"):
+                        assert (tmp_path / runs[who][-1] / name).is_file()
                     events.append(("published", who))
-                    published.append(who)
                 ident = f"{who}-{message['request_id']}"
                 rows[ident] = {**message, "id": ident, "sender_job_id": who,
                                "sender_blueprint_id": "software_verifier_suite" if who == "manager" else f"{who}_verifier"}
                 return {"id": ident}
             if op == "mailbox.list":
                 criteria = json.loads(args[0])
-                if who == "manager" and criteria.get("reply_to"):
-                    child = rows[criteria["reply_to"]]["recipient_job_id"]
-                    if child not in published:
-                        config = {"inputs": {"payload": {"collaboration_group_id": "group", "collaboration_peers": [
-                            {"jobId": "manager", "blueprintId": "software_verifier_suite"}]}}}
-                        run_sample(f"{child}_verifier", config=config, runs_root=tmp_path, run_id=child,
-                                   wit_service=service(child))
-                items = [r for r in rows.values() if r["recipient_job_id"] == who and r["kind"] == criteria["kind"]
-                         and (not criteria.get("reply_to") or r.get("reply_to") == criteria["reply_to"])]
-                return {"items": items}
+                wanted = criteria.get("reply_to")
+                if who == "manager" and wanted and not any(r.get("reply_to") == wanted for r in rows.values()):
+                    child = rows[wanted]["recipient_job_id"]
+                    runs[child].append(f"{child}-{len(runs[child]) + 1}")
+                    config = {"inputs": {"payload": {"collaboration_group_id": "group", "collaboration_peers": [
+                        {"jobId": "manager", "blueprintId": "software_verifier_suite"}]}}}
+                    run_sample(f"{child}_verifier", config=config, runs_root=tmp_path, run_id=runs[child][-1],
+                               wit_service=service(child))
+                return {"items": [r for r in rows.values() if r["recipient_job_id"] == who and r["kind"] == criteria["kind"]
+                                  and (not wanted or r.get("reply_to") == wanted)
+                                  and (criteria.get("include_acknowledged") or not r.get("acknowledged"))]}
             if op == "mailbox.attachment":
                 return rows[args[0]]["value"]
-            if op == "mailbox.acknowledge":
-                return {"id": args[0]}
-            raise ValueError(op)
+            assert op == "mailbox.acknowledge", op
+            rows[args[0]]["acknowledged"] = True
+            return {"id": args[0]}
         return call
 
-    sample = Path(__file__).resolve().parents[1] / "software_verifier_suite/examples/sample_inputs"
-    values = {"input_folder": str(sample), "collaboration_group_id": "group",
+    source = {"SPEC.md": rule + "\n", "worker.py": "from queue import add\n\ndef work(queue, request):\n    add(queue, request)\n"}
+    changed = GUARDED.replace("    if request not in queue:\n        queue", "    queue")
+    pair = comparison(tmp_path / "pair", {**source, "queue.py": GUARDED}, {**source, "queue.py": changed})
+    values = {"input_folder": str(pair), "collaboration_group_id": "group",
               "collaboration_peers": [{"jobId": role, "blueprintId": f"{role}_verifier"} for role in roles]}
-    outcome = run_sample("software_verifier_suite", inputs=values, config={"inputs": {"payload": values}},
+    config = {"inputs": {"payload": values}, "reasoning": {"max_inquiries": 1, "max_passes": 1}}
+    outcome = run_sample("software_verifier_suite", inputs=values, config=config,
                          runs_root=tmp_path, run_id="manager", wit_service=service("manager"),
                          # The mailbox fixture executes a complete four-step specialist
                          # inside this callback; allow its bounded reply window.
                          wasmtime_timeout=180)
-    assert events == [(event, role) for role in roles for event in ("assignment", "published")]
-    assert {v["status"] for v in outcome["final_artifact"]["specialists"].values()} == {"received"}
+    once = [(event, role) for role in roles for event in ("assignment", "published")]
+    assert events == once * 2
+    report = outcome["final_artifact"]
+    assert {v["status"] for v in report["specialists"].values()} == {"received"}
+    reasoning = report["reasoning"]
+    assert reasoning["specialists"] == dict.fromkeys(roles, "received")
+    said = {(c["role"], c["effect"]): c for c in reasoning["connections"]}
+    lost = said["security", "supports"]
+    assert "removes the condition `if request not in queue:` from add" in lost["text"]
+    assert (lost["places"][0]["path"], lost["places"][0]["side"]) == ("queue.py", "base")
+    assert "work" in said["compatibility", "reaches"]["text"]
+    # The specialist answers in its own report too, and the consultation carries no check of its own.
+    own = json.loads((tmp_path / "security-2/final_artifact.json").read_text())
+    assert own["checks"] == [] and own["connections"] == [c for c in reasoning["connections"] if c["role"] == "security"]
 
 
 def snapshot_id(files):

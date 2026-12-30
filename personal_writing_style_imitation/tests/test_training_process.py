@@ -22,8 +22,10 @@ pids.with_suffix(".tmp").rename(pids)
 time.sleep(60)
 """
 LEARNER = """
-import os, sys
+import os, signal, sys
 from payloads.domain.training import _run_supervised
+# A test run in the background inherits an ignored SIGINT.
+signal.signal(signal.SIGINT, signal.default_int_handler)
 _run_supervised(sys.argv[1:], env=os.environ, cwd=".", log=sys.stderr, timeout=60)
 """
 

@@ -156,7 +156,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mn-sdk-verification"
-version = "0.1.8"
+version = "0.1.12"
 dependencies = [
  "serde_json",
  "sha2",
@@ -195,7 +195,7 @@ dependencies = [
 name = "security-verifier-payload"
 version = "1.0.0"
 dependencies = [
- "mn-sdk-verification",
+ "software-verification-evidence",
 ]
 
 [[package]]
@@ -255,6 +255,14 @@ dependencies = [
  "cfg-if",
  "cpufeatures",
  "digest",
+]
+
+[[package]]
+name = "software-verification-evidence"
+version = "1.0.0"
+dependencies = [
+ "mn-sdk-verification",
+ "serde_json",
 ]
 
 [[package]]

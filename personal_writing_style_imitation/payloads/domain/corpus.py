@@ -9,7 +9,7 @@ from pathlib import Path
 
 from mn_email_archive_skill import normalize_text
 
-from .folder import Sample, read_folder
+from .folder import Sample, author_addresses, read_folder
 from .passages import content_keys, digest, without_generated
 from .prompts import MAX_WORDS, bounded_text, writing_prompt
 from .store import (
@@ -33,9 +33,7 @@ class NotEnoughWriting(ValueError):
 
 def writing_source(profile, folder, *, authors=(), kind="writing", pairs=None):
     """Check and describe where this profile's writing comes from."""
-    addresses = sorted({address.strip().casefold() for address in authors})
-    if any(not re.fullmatch(r"[^@\s]+@[^@\s]+", address) for address in addresses):
-        raise ValueError("Provide full email addresses for the target author.")
+    addresses = author_addresses(authors)
     if kind not in KINDS:
         raise ValueError("Choose a supported writing kind.")
     if folder is not None:

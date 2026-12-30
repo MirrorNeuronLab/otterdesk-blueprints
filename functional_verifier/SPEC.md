@@ -8,6 +8,10 @@ The standalone workflow captures staged UTF-8 source, executes the approved scop
 
 A passing check needs at least one verified observation. The report lists excluded, blocked and inconclusive work. Pinned external evidence must match the selected suite, cases, target and subject. A retry preserves the first attempt. A changed candidate requires a fresh run. Scope and evidence are confidential and review-only.
 
+## Consultation
+
+An assignment may carry a `consultation` object with `leads`, `rules` and `connections`, and no checks. The reply then adds `connections`. Each has `lead`, `role`, `effect` (`supports`, `reaches` or `gap`), `text` and quoted `places`. This role names other rules that depend on the same code, and the entry points through which users reach it. A connection changes no check result, status or verdict. An assignment without the object behaves as before.
+
 ## Formal checks
 
 Python functions with an assertion, a division or an item lookup get an **every input** check, which looks for any input that breaks them. To prove a condition of your own, add a `formal_check` with method `code_check` and an `ensures` condition such as `len(result) > 0`. The contract is in the suite specification under Formal checks.

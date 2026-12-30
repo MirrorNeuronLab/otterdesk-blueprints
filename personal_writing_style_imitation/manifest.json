@@ -37,6 +37,6 @@
   "payload_api": "mn.blueprint.v1",
   "tagline": "Privately learn your writing style and keep learning",
   "terms": "TERM.md",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "workflow": "workflow.json"
 }

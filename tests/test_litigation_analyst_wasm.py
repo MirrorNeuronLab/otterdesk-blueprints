@@ -11,6 +11,7 @@ about the workflow's guarantees, not about model quality.
 import csv
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -111,15 +112,45 @@ def answer(request):
         # Connect each passage to the first anchor it shares an entity with.
         texts = {a["item_id"]: a["text"] for a in request["anchors"]}
         return {"connections": [{"from_item": p["ties"][0]["anchor"], "to_item": p["item_id"], "relation": "same_event",
-                                 "from_quote": _first_line(texts[p["ties"][0]["anchor"]]), "to_quote": _first_line(p["text"])}
-                                for p in request["connected"][:2]]}
+                                 "from_quote": _first_line(texts[p["ties"][0]["anchor"]]),
+                                 "to_quote": _first_line(p["text"] or texts[p["item_id"]])}
+                                for cited in (False, True) for p in [p for p in request["connected"] if p["also_anchor"] == cited][:2]]}
+    if task == "frame_hypotheses":
+        return {"hypotheses": [{"statement": "TX-104 was approved in full.", "expects": "An approval for the amount requested"},
+                               {"statement": "Only part of TX-104 was approved.", "expects": "An approval that names a lower amount"}]}
+    if task == "weigh_evidence":
+        # The approval and the reconciliation tell the explanations apart; the rest fit both.
+        split = ("03_limited_approval.eml", "05_reconciliation.eml")
+        return {"weights": [{"evidence": e["evidence"], "explanation": h, "why": "Read with the approval.",
+                             "effect": "undercuts" if h == "H1" and e["source"].endswith(split) else "supports"}
+                            for e in request["evidence"] for h in ("H1", "H2")]}
+    if task == "find_leads":
+        return {"questions": [{"question": f"What does {p['source']} add?", "item_id": p["item_id"],
+                               "about": request["answers"][0]["question_id"], "rationale": "No question used it."}
+                              for p in request["unused_passages"][:1]]}
+    if task == "draw_conclusions":
+        usable = [a["question_id"] for a in request["answers"] if a["usable"]]
+        return {"conclusions": [{"statement": "The posting went beyond the approval.", "rests_on": usable[:2],
+                                 "reasoning": "The approval was for less than the amount posted."},
+                                {"statement": "The director knew of the difference.", "rests_on": usable[:1], "reasoning": "Implied."}],
+                "tensions": [{"between": usable[:2], "issue": "The two answers date the approval differently."}]}
+    if task == "review_conclusions":
+        return {"checks": [{"id": d["id"], "decision": "reject" if "knew" in d.get("statement", "") else "accept",
+                            "reason": "No answer shows knowledge." if "knew" in d.get("statement", "") else "It follows."}
+                           for d in request["drafts"]]}
     if task == "assess_hypothesis":
-        cites = [{"item_id": p["item_id"], "quote": _first_line(p["text"])} for p in passages[:2]]
+        favoured = [e["id"] for e in request["explanations"] if e["standing"] == "favoured"]
+        # One passage that speaks against the answer, and one that does not.
+        contrary = {o["item_id"] for o in request["observations"] if o["bearing"] == "contradicts"}
+        chosen = [p for p in passages if p["item_id"] in contrary][:1] + [p for p in passages if p["item_id"] not in contrary][:1]
+        cites = [{"item_id": p["item_id"], "quote": _first_line(p["text"])} for p in chosen]
         return {"status": "mixed" if cites else "insufficient",
                 "short_answer": "The records describe TX-104 but not its settlement.",
                 "finding": "The cited records describe the request, approval and ledger entries for TX-104.",
                 "citations": cites,
                 "qualifications": ["The ledger net does not by itself prove external bank settlement."],
+                "settled_on": favoured[0] if favoured else "none",
+                "would_change": "An approval that names USD 12,500.",
                 "gaps": ["Bank statement or external settlement confirmation."],
                 "follow_up_question": "Which reconciliation covers TX-104?" if "authorization" in request["question"] else ""}
     if task == "review_finding":
@@ -293,11 +324,15 @@ def test_compiled_workflow_uses_motifs_and_wasm_workers(prepared):
                            "verification_checks_skill", "web_report_skill"}
     assert all(len(pin["sha256"]) == 64 for pin in skills.values())
     child = manifest["workflow"]["child_workflows"]["investigate_case_evidence"]
-    assert child["planner"] == "round_planner" and child["max_rounds"] == 6
+    assert child["planner"] == "round_planner" and child["max_rounds"] == 12
     assert child["inputs"] == {"seed": ["outputs", "investigation", "result"]}
     assert child["outputs"] == {"investigation": []}
-    assert set(child["templates"]) == {"round_planner", "evidence_collector", "counterevidence_checker",
-                                       "evidence_connector", "hypothesis_assessor", "finding_reviewer"}
+    # The operator's limit cannot exceed the rounds the workflow was compiled with.
+    limits = json.loads((ROOT / "config" / "default.json").read_text())["dynamic_investigation"]
+    assert limits["max_rounds"] == child["max_rounds"]
+    assert set(child["templates"]) == {"round_planner", "hypothesis_framer", "evidence_collector", "counterevidence_checker",
+                                       "evidence_connector", "evidence_weigher", "hypothesis_assessor", "finding_reviewer",
+                                       "lead_finder", "reasoning_mapper", "case_synthesizer", "conclusion_reviewer"}
     # A live model needs more than Core's default of 300 seconds for some tasks.
     assert {t["control"]["timeout_seconds"] for t in child["templates"].values()} == {900}
     assert {workers[name]["timeout_seconds"] for name in child["templates"]} == {900}
@@ -332,7 +367,9 @@ def test_compiled_workflow_uses_motifs_and_wasm_workers(prepared):
     assert {name for name, worker in workers.items() if "grounded_output_skill" in worker["wit_skills"]} == {
         "write_review_draft"}
     assert {name for name, worker in workers.items() if "graph_algorithms_skill" in worker["wit_skills"]} == {
-        "build_case_indexes", "evidence_connector"}
+        "build_case_indexes", "evidence_connector", "lead_finder", "reasoning_mapper"}
+    # What the evidence settles is computed, not generated.
+    assert "model.generate-json" not in workers["reasoning_mapper"]["wasm_capabilities"]
 
 
 @pytest.mark.parametrize("use_defaults", [False, True], ids=["sample-setup", "default-hire"])
@@ -380,8 +417,11 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
     assert [i["id"] for i in shown["items"]] == ["Q_AUTH", "Q_LOSS", "Q3", "add_question"]
     assert "The ledger and reconciliation are in the sources." in shown["items"][2]["context"]
     # Two matter issues, then the drafted question and the follow-up that the
-    # first answer raised; each has five tasks.
-    assert [len(r["steps"]) for r in rounds] == [10, 10]
+    # first answer raised; each has eight tasks. Then the search for records that
+    # no question used, and the conclusions.
+    assert [len(r["steps"]) for r in rounds] == [16, 16, 1, 3]
+    assert [s["template"] for s in rounds[-1]["steps"]] == ["reasoning_mapper", "case_synthesizer", "conclusion_reviewer"]
+    assert all(len(json.dumps(r).encode()) < 128 * 1024 for r in [*rounds, stop]), "Core refuses a larger plan"
     counter = next(r for r in host.requests if r["task"] == "counterevidence_checker")
     assert counter["collected"], "the counter-check argues against the evidence collected first"
     assert max(host.input_sizes) <= 100_000
@@ -389,6 +429,7 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
     findings = json.loads(store.path("findings.json").read_text())["findings"]
     assert [f["question_id"] for f in findings] == ["Q_AUTH", "Q_LOSS", "Q3", "Q_AUTH_F"]
     assert findings[3]["raised_by"] == "Q_AUTH"
+    _check_reasoning(store, findings, host)
     # One missing record serves all four questions.
     record, = json.loads(store.path("findings.json").read_text())["records_to_obtain"]
     assert record["question_ids"] == ["Q_AUTH", "Q_LOSS", "Q3", "Q_AUTH_F"]
@@ -398,6 +439,14 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
     assert linked and all(c["from_source"].startswith("case:") and c["to_source"].startswith("case:") for c in linked)
     assert any(c["from_source"] != c["to_source"] for c in linked)
     assert all(c["found_by"] == "case_graph" for c in linked)
+    # Records of different documents that are cited already are compared too, each pair once.
+    offered = [p for r in host.requests if r["task"] == "connect_evidence" for p in r["connected"] if p["also_anchor"]]
+    assert offered and all(p["ties"] and p["text"] is None for p in offered)
+    for f in findings:
+        collected = {e["item_id"] for e in f["evidence"] if e["found_by"] != "case_graph"}
+        assert any({c["from_item"], c["to_item"]} <= collected for c in f["connections"]), f["question_id"]
+        pairs = [frozenset((c["from_item"], c["to_item"])) for c in f["connections"]]
+        assert len(pairs) == len(set(pairs))
     # Each names what its own two passages share, or the thread they are in.
     texts = {p.name: p.read_text() for p in (EXAMPLE / "inputs").iterdir()}
     for c in linked:
@@ -405,6 +454,14 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
         shared = c["via"].removeprefix("USD ").removesuffix(".00").lower()
         assert c["via"] == "the same message thread" and all(c[e].endswith(".eml") for e in ("from_source", "to_source")) \
             or all(shared in text for text in both), c
+    # Evidence against one answer does not make the records contradict each other,
+    # so no later question is told that they do: no connection here says so.
+    assessed = [r for r in host.requests if r["task"] == "assess_hypothesis"]
+    assert any(o["bearing"] == "contradicts" for r in assessed for o in r["observations"])
+    assert all(r["contradictions"] == [] for r in assessed)
+    # The reviewer is told that the quotes were checked, and gets no bare pairs of ids.
+    reviewed = [r for r in host.requests if r["task"] == "review_finding"]
+    assert reviewed and all(r["quotes_match_passages"] is True and "contradictions_considered" not in r["finding"] for r in reviewed)
     # Membrane searches case text but relates only what the run found out.
     assert host.memory["text"] and not host.memory["text_graph"]
     assert host.memory["notes_graph"]
@@ -445,6 +502,60 @@ def test_investigation_runs_rounds_and_publishes_cited_findings(prepared, tmp_pa
     assert host.ops.count("skill.membrane.link") >= 1 and host.ops.count("skill.membrane.note") >= 10
 
 
+def _check_reasoning(store, findings, host):
+    """Evidence leads to an explanation, to an answer and to a conclusion."""
+    # Every question was tested against the same explanations it was framed with.
+    for f in findings:
+        assert [e["id"] for e in f["explanations"]] == ["H1", "H2"] and f["weights"]
+        # A record that fits both explanations counts for neither.
+        apart = {w["source_id"] for w in f["weights"] if w["hypothesis"] == "H1" and w["effect"] == "undercuts"}
+        full, part = f["explanations"]
+        assert len(part["origins_for"]) == len(full["origins_against"]) == len(apart) and not full["origins_for"]
+        assert f["settled_on"] == ("H2" if apart else None), f["question_id"]
+        assert f["strength"] == ("not_settled" if not apart else "strong" if len(apart) > 1 else "thin")
+        assert not set(f["origins_corroborating"]) & set(f["origins_for"])
+        # A source whose removal changes the answer is named only when there is one.
+        assert {t["source_id"] for t in f["turns_on"]} == (apart if len(apart) == 1 else set())
+    assert any(f["settled_on"] for f in findings)
+    # Connections go on from where the last hop ended.
+    second = [c for f in findings for c in f["connections"] if c["hop"] == 2]
+    assert second and all(any(b["hop"] == 1 and b["to_item"] == c["from_item"] for f in findings for b in f["connections"]) for c in second)
+    # The conclusions: one accepted, one refused, neither firmer than its answers.
+    saved = json.loads(store.path("findings.json").read_text())
+    kept, = saved["conclusions"]
+    assert kept["rests_on"] and saved["conclusions_not_passed"][0]["reason"] == "No answer shows knowledge."
+    order = ["not_settled", "thin", "contested", "strong"]
+    assert kept["strength"] == min((f["strength"] for f in findings if f["question_id"] in kept["rests_on"]), key=order.index)
+    asked = next(r for r in host.requests if r["task"] == "draw_conclusions")
+    assert {a["question_id"] for a in asked["answers"]} == {f["question_id"] for f in findings}
+    # A path leads from a source to the conclusion in the published graph.
+    graph = json.loads(store.path("case/reasoning_graph.json").read_text())
+    nodes = {n["id"]: n["type"] for n in graph["nodes"]}
+    assert all(e["source"] in nodes and e["target"] in nodes for e in graph["edges"])
+    reached, frontier = set(), [n for n, kind in nodes.items() if kind == "origin"]
+    while frontier:
+        node = frontier.pop()
+        reached.add(node)
+        frontier += [e["target"] for e in graph["edges"] if e["source"] == node and e["target"] not in reached
+                     and e["relation"] in ("states", "supports", "settles", "carries")]
+    assert "conclusion:C1" in reached
+    with store.path("hypothesis_matrix.csv").open(newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert {r["Effect"] for r in rows} >= {"supports", "undercuts"} and {r["Standing"] for r in rows} >= {"Best supported", "Evidence against it"}
+    # Chat's summary and the page start from the conclusions.
+    summary, page = store.path("run_summary.md").read_text(), store.path("web/index.html").read_text()
+    assert summary.index(kept["statement"]) < summary.index(findings[0]["short_answer"])
+    assert "The director knew" not in summary and "The director knew" not in page
+    # The maps are drawn, and a reference opens the lines it names.
+    assert page.count("<svg xmlns") == 1 + sum(1 for f in findings if f["weights"])
+    data = json.loads(re.search(r'<script[^>]*id="report-data"[^>]*>(.*?)</script>', page, re.S).group(1))
+    assert max(int(n) for n in re.findall(r'data-excerpt="(\d+)"', page)) < len(data["excerpts"])
+    cited = findings[0]["citations"][0]
+    shown = next(e for e in data["excerpts"] if e["ref"].startswith(cited["source_id"] + ":") and e["highlight"][0] == cited["first_line"])
+    lines = shown["text"].split("\n")[shown["highlight"][0] - shown["start_line"]:shown["highlight"][1] - shown["start_line"] + 1]
+    assert cited["quote"] in "\n".join(lines)
+
+
 def test_an_edited_list_is_investigated_and_weak_answers_do_not_end_the_run(prepared, tmp_path, monkeypatch):
     import mn_web_report_skill.wit as web
 
@@ -455,9 +566,15 @@ def test_an_edited_list_is_investigated_and_weak_answers_do_not_end_the_run(prep
     secret = (EXAMPLE / "inputs" / "07_privileged_advice.txt").read_bytes()
     extra = {"empty.txt": b"  \n", "copies/ledger.csv": ledger, "copies/advice.txt": secret,
              "memo.txt": b"PRIVILEGED AND CONFIDENTIAL\nThe memo of 12 January 2025 lists TX-104 for EUR 40 at $1.2 million.\n"}
+    # Records that share a party with the evidence but not the words of any question.
+    extra |= {f"dock/{day}.txt": f"Harbor Supply delivered crates to dock {day}. The night clerk signed for pallet {day}.\n".encode()
+              for day in range(20, 36)}
 
     def model(request):
         reply = answer(request)
+        if request["task"] == "assess_hypothesis" and "outage" not in seen:
+            seen.append("outage")
+            raise ValueError("model_request_failed")
         if request["task"] == "review_finding" and "loss" in request["question"] and "previous_finding" not in str(seen):
             seen.append("previous_finding")
             return {"decision": "revise", "reasons": ["Say what the reversal entry shows."]}
@@ -494,13 +611,23 @@ def test_an_edited_list_is_investigated_and_weak_answers_do_not_end_the_run(prep
     drafter = next(r for r in host.requests if r["task"] == "draft_case_questions")
     memo = next(s for s in drafter["sources"] if s["source_id"] == "case:memo.txt")
     assert "opening" not in memo and memo["privilege_marking"]
+    # A request that got no answer was sent again, and the run went on.
+    assert "outage" in seen
     # The refused finding was tried again with the reviewer's reason.
-    assert [len(r["steps"]) for r in rounds] == [10, 10]
+    # The second attempt weighs the same explanations, so it does not frame them again.
+    assert [len(r["steps"]) for r in rounds] == [16, 15, 1, 8, 3]
+    # A connected record that no question had used raised one more question.
+    leads = next(r for r in host.requests if r["task"] == "find_leads")
+    assert all(p["ties"] for p in leads["unused_passages"])
     again = next(r for r in host.requests if r.get("reviewer_objections") and r["task"] == "assess_hypothesis")
     assert again["previous_finding"] and again["reviewer_objections"] == ["Say what the reversal entry shows."]
     findings = {f["question_id"]: f for f in json.loads(store.path("findings.json").read_text())["findings"]}
     assert findings["Q_LOSS"]["attempt"] == 2 and findings["Q_LOSS"]["review"] == "accepted"
     assert findings["Q_LOSS"]["earlier_attempts"][0]["objections"] == ["Say what the reversal entry shows."]
+    lead = findings["L1"]
+    assert lead["origin"] == "graph_lead" and lead["raised_by"] == "Q_LOSS"
+    start = leads["unused_passages"][0]["item_id"]
+    assert next(r for r in host.requests if r["task"] == "evidence_collector" and r["question"] == lead["question"])["passages"][0]["item_id"] == start
     # An answer that cannot be quoted is withheld and the question stays open.
     assert findings["Q4"]["status"] == "insufficient" and "withheld" in findings["Q4"]["finding"]
     passages = "\n".join(p.read_text() for p in (EXAMPLE / "inputs").iterdir())

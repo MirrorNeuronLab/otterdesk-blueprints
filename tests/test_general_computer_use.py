@@ -376,6 +376,14 @@ def test_setup_and_the_worker_name_the_same_screen_model(domain):
     assert domain.screen_model.declaration() == definition["runtime"]["models"]["screen_control"]
 
 
+def test_the_screen_model_says_it_is_outside_the_runtime_catalog():
+    # `mn blueprint add` refuses an unknown model without this, before it sets up anything.
+    # The Python resolver in the test above infers it, so only the declaration can show it is missing.
+    model = blueprint_definition(read_blueprint(BLUEPRINT))["runtime"]["models"]["screen_control"]
+    assert model["model"] == SCREEN_MODEL
+    assert model.get("customize_mode") is True
+
+
 def test_safe_provider_error_is_published_without_dispatching_desktop_input(domain, monkeypatch, tmp_path, text_memory_transport):
     desktop = Desktop()
     model_actions(monkeypatch, domain, desktop, [])

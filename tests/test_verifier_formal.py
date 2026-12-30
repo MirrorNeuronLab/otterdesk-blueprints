@@ -10,7 +10,7 @@ import formal_checkers
 import wit_workflow_fixture
 from block_workflow_fixture import run_sample
 from mn_sdk.blueprints import read_blueprint
-from test_verifier_rules import comparison, decision, review, reviewer
+from test_verifier_rules import comparison, decision, receipt, review, reviewer
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / "software_verifier_suite"
@@ -156,6 +156,32 @@ def test_a_policy_proof_settles_the_rule_that_the_model_left_open(tmp_path, monk
     assert f"New regression: {rules[0]}" in fix and rules[0] not in still_open and rules[1] in still_open
 
 
+def test_like_rules_that_stay_open_are_asked_alike_and_a_gap_is_never_evidence(tmp_path, monkeypatch):
+    rules, gap = ["A reviewer may read a draft.", "A supervisor may archive a draft."], "No captured code reads the policy."
+    answers(monkeypatch, {**{grant: {"status": "unavailable", "reason": "Not in this test."} for grant in GRANTS.values()},
+                          "skill.policy-proof.check": prove})
+    script, asked = reviewer(lambda packet: decision("unknown", [], "unresolved", gap), rules), {}
+
+    def service(op, args):
+        if op == "model.generate-json" and "explanations" in (packet := json.loads(args[1])):
+            asked.setdefault(packet["claim"], []).append(packet)
+        return script(op, args)
+
+    report, _ = review(SAMPLE, tmp_path, service, spec_paths="*.md")
+    assert [(r["status"], r["proof"]["status"]) for r in report["results"]] == [("unknown", "holds")] * 2
+    for packets in (asked[rule] for rule in rules):
+        # The model weighs the proof. What nobody could see reaches it only as a note.
+        shown = json.dumps([p["evidence"] for p in packets])
+        assert "policy.json decides as this rule says." in shown and all(p["observed"] is None for p in packets)
+        assert gap not in shown and "not the code that applies it" not in shown
+        notes = next(" ".join(p["notes"]) for p in packets if "notes" in p)
+        assert gap in notes and "The proof reads policy.json and not the code that applies it." in notes
+    first, second = ([[(e["kind"], e["origin"]) for e in p["evidence"]] for p in asked[rule]] for rule in rules)
+    assert first == second
+    found = [c for c in report["reasoning"]["conclusions"] if c["claim"] in rules]
+    assert len(found) == 2 and found[0]["strength"] == found[1]["strength"] != "established"
+
+
 def test_a_reworded_access_rule_is_proved_from_its_source_line_unless_it_says_more(tmp_path, monkeypatch):
     lines = {"A reviewer must not archive a draft.": "The software must not allow a reviewer to archive a draft.",
              "A reviewer may read a draft.": "The software may allow a reviewer to read a draft during a freeze."}
@@ -232,7 +258,7 @@ def test_a_reviewer_sees_formal_checks_with_the_rules_and_decides_what_counts(tm
             item, = [i for i in document["items"] if words in i["markdown"]]
             assert before in item["markdown"]
             answer = {"id": item["id"], "title": item["title"], "markdown": item["markdown"].replace(before, after)}
-            reply["receipt"] = {"answer": {"option_id": "revise", "text": json.dumps(answer)}}
+            reply["receipt"] = receipt("revise", text=json.dumps(answer))
         return reply
 
     values = {"input_folder": str(SAMPLE)}

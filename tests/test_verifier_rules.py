@@ -1,5 +1,6 @@
 """Drive approved-rule checks and change labels through the compiled verifier components."""
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,36 @@ def decision(status, ids, support, explanation="The cited lines settle it."):
 SITUATION = 'First request "A" arrives. Then the same request arrives again.'
 
 
+def reasoned(prompt, packet):
+    """Script the investigation: what was removed explains the finding, and the caller does not."""
+    if prompt.startswith("Propose competing explanations"):
+        said = ["The change removed the condition that prevents this.", "The code that calls this sends the wrong input."]
+        return {"explanations": [{"statement": s, "would_show": "x", "would_rule_out": "y"} for s in said]}
+    if prompt.startswith("Compare competing explanations"):
+        first, second = (e["id"] for e in packet["explanations"][:2])
+        links = []
+        for e in packet["evidence"]:
+            if e["kind"] in {"judgement", "finding", "run", "edit"} or e["origin"] == "security verifier":
+                links.append({"evidence_id": e["id"], "explanation_id": first, "effect": "supports", "why": "It shows the missing condition."})
+            elif e["kind"] == "code":
+                links.append({"evidence_id": e["id"], "explanation_id": second, "effect": "undercuts", "why": "The caller sends it once."})
+        # Only a few items at a time, and never a requirement or a note about the capture.
+        assert "notes" not in packet and len(packet["evidence"]) <= 4
+        assert not {"requirement", "note"} & {e["kind"] for e in packet["evidence"]}
+        return {"links": links}
+    if prompt.startswith("Judge independently which explanation"):
+        # The explanations come in the other order here, and nothing says how the evidence was weighed.
+        assert set(packet) == {"question", "claim", "observed", "explanations", "evidence", "notes"}
+        return {"choice": packet["explanations"][-1]["id"], "evidence_ids": [packet["evidence"][0]["id"]], "objection": "",
+                "missing": "Queue one request twice. One entry means that the caller is responsible."}
+    return None
+
+
+def receipt(option, **answer):
+    """What Core records when a supervisor answers: the answer and when it arrived."""
+    return {"answer": {"option_id": option, **answer}, "received_at": int(time.time() * 1000)}
+
+
 def reviewer(investigate, rules):
     """Approve every rule and script the model. `investigate(packet)` answers one investigation turn."""
     decisions = {}
@@ -30,7 +61,7 @@ def reviewer(investigate, rules):
         if op == "approvals.request":
             request = json.loads(args[0])
             decisions[request["request_id"]] = {"metadata": request, "state": "answered",
-                                                "receipt": {"answer": {"option_id": "approve"}}}
+                                                "receipt": receipt("approve")}
             return decisions[request["request_id"]]
         if op == "approvals.status":
             return decisions[args[0]]
@@ -41,6 +72,8 @@ def reviewer(investigate, rules):
             return {"complete": True, "rules": [
                 {"statement": r["text"], "source_ids": [r["id"]], "subject": "s", "scope": "product",
                  "modality": "must", "conditions": [], "requirement_kind": "behavior"} for r in wanted]}
+        if (answer := reasoned(prompt, packet)) is not None:
+            return answer
         if prompt.startswith("Investigate"):
             return investigate(packet)
         if prompt.startswith("Turn exactly one approved software rule"):
@@ -118,6 +151,10 @@ def test_a_model_outage_leaves_one_rule_unknown_and_still_checks_the_next(tmp_pa
     # The outage is set aside, the next rule gets its turn, and the first is tried once more at the end.
     assert calls == [True] * 3 + [False] + [True] * 3
     assert "The model was unavailable" in (folder / "web/index.html").read_text()
+    # Only the requirement is known about the first rule, so nothing is asked and nothing is guessed.
+    found, = report["reasoning"]["conclusions"]
+    assert found["undecidable"] and found["strength"] == "open" and "answer" not in found
+    assert found["reason"] == "The capture holds no evidence that could settle it."
 
 
 def test_recorded_cases_reach_the_specialist_that_owns_them(tmp_path):
@@ -211,8 +248,8 @@ def answering(investigate, rules, run, edits=()):
             if edits:
                 statement, text = edits.pop(0)
                 rule, = [i for i in shown[-1]["items"] if i["markdown"] == statement]
-                reply["receipt"] = {"answer": {"option_id": "revise", "text": json.dumps(
-                    {"id": rule["id"], "title": rule["title"], "markdown": text})}}
+                reply["receipt"] = receipt("revise", text=json.dumps(
+                    {"id": rule["id"], "title": rule["title"], "markdown": text}))
         return reply
 
     return service, shown
@@ -255,6 +292,26 @@ def test_custom_rules_replace_the_documents_and_keep_their_id(tmp_path):
     outcome = run_sample("software_verifier_suite", inputs=values, runs_root=tmp_path, run_id="second",
                          config={"inputs": {"payload": values}, "review": {"rules_mode": "replace"}}, wit_service=service)
     assert [r["rule_id"] for r in outcome["final_artifact"]["results"]] == ["RETRY-1"]
+
+
+def test_an_approval_given_in_time_holds_when_the_review_outlasts_its_deadline(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "SPEC.md").write_text("The first rule holds.\n")
+    (source / "queue.py").write_text(GUARDED)
+    base, outlasted = reviewer(read_then_pass, ["The first rule holds."]), []
+
+    def service(op, args):
+        if op == "model.generate-json" and "numbered_lines" not in json.loads(args[1]) and not outlasted:
+            deadline = json.loads((tmp_path / "review/rules-review-request.json").read_text())["expires_at"]
+            time.sleep(max(0, deadline / 1000 - time.time()) + 0.1)
+            outlasted.append(deadline)
+        return base(op, args)
+
+    values = {"input_folder": str(source)}
+    outcome = run_sample("software_verifier_suite", inputs=values, runs_root=tmp_path, run_id="review", wit_service=service,
+                         config={"inputs": {"payload": values}, "review": {"human_review_timeout_seconds": 5}})
+    assert outlasted and [r["status"] for r in outcome["final_artifact"]["results"]] == ["pass"]
 
 
 def test_a_saved_explanation_preference_is_not_a_rule(tmp_path):
@@ -427,7 +484,7 @@ def test_the_suite_reads_the_rules_that_the_architecture_advisor_exports(tmp_pat
 
     def reject(op, args):
         assert op == "approvals.request", op
-        return {"metadata": json.loads(args[0]), "state": "answered", "receipt": {"answer": {"option_id": "reject"}}}
+        return {"metadata": json.loads(args[0]), "state": "answered", "receipt": receipt("reject")}
 
     with pytest.raises(RuntimeError, match="supervisor rejected"):
         run_sample("software_verifier_suite", inputs=values, runs_root=tmp_path, run_id="review", wit_service=reject,
