@@ -72,16 +72,54 @@ def _average(results):
     }
 
 
+def held_out_turns(dataset, split, limit):
+    with (dataset / f"{split}.jsonl").open(encoding="utf-8") as rows:
+        return [json.loads(line)["messages"] for _, line in zip(range(limit), rows)]
+
+
+def compare_with_active(profile, dataset, candidate, *, limit, max_words, tolerance):
+    """Accept a new adapter that writes validation examples as well as the active one.
+
+    Neither adapter trained on these examples. The test split stays unused, so
+    that `evaluate` remains an independent check.
+    """
+    adapters = {"candidate": adapter_directory(candidate)}
+    try:
+        current, _ = selected_adapter(profile)
+        adapters["current"] = adapter_directory(current)
+    except (FileNotFoundError, ValueError):
+        # There is no usable adapter to compare with.
+        return {"accepted": True}
+    held_out = held_out_turns(dataset, "validation", limit)
+    scores = {}
+    for label, adapter in adapters.items():
+        with LocalGemma.load(adapter) as model:
+            scores[label] = _average(
+                [
+                    metrics(answer, model.generate(prompt, max_words), prompt)
+                    for prompt, answer in (
+                        (turn["content"] for turn in turns) for turns in held_out
+                    )
+                ]
+            )
+    return {
+        "accepted": all(
+            scores["candidate"][name] >= scores["current"][name] - tolerance
+            for name in ("style_similarity", "meaning_token_f1")
+        ),
+        "compared_with": current.name,
+        "examples": len(held_out),
+        **scores,
+    }
+
+
 def evaluate(profile, *, limit, max_words, version=None):
     word_limit(max_words)
     if type(limit) is not int or limit < 1:
         raise ValueError("The evaluation example limit must be positive.")
     trained, info = selected_adapter(profile, version)
     dataset = verified_dataset(profile, info["dataset"])
-    with (dataset / "test.jsonl").open(encoding="utf-8") as test_data:
-        held_out = [
-            json.loads(line)["messages"] for _, line in zip(range(limit), test_data)
-        ]
+    held_out = held_out_turns(dataset, "test", limit)
     if not held_out:
         raise ValueError("The selected adapter has no held-out test examples.")
 

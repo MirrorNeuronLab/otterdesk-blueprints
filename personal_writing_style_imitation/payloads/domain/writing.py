@@ -3,6 +3,7 @@
 from uuid import uuid4
 
 from .gemma import MODEL_REVISION, LocalGemma, adapter_directory
+from .passages import remember_generated
 from .prompts import bounded_text, writing_prompt
 from .store import (
     active_directory,
@@ -75,5 +76,6 @@ def process_request(profile, request_id):
             return read_json(destination)
         request = read_json(requests / f"{key}.json")
         result = generate(profile, **request)
+        remember_generated(profile, result["text"])
         write_json(destination, result)
         return result

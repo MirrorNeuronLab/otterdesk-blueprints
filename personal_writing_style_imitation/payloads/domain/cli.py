@@ -7,6 +7,8 @@ from pathlib import Path
 
 from .corpus import KINDS, import_corpus
 from .evaluation import evaluate, record_preferences
+from .learning import learn, set_source, status, watch
+from .passages import remember_generated
 from .store import profile_directory, read_json, read_text
 from .training import rollback, train_adapter
 from .writing import generate, queue_request, request_result
@@ -25,17 +27,28 @@ def parser():
     intake = commands.add_parser(
         "import", help="Import original writings and optional draft pairs"
     )
-    intake.add_argument("--folder", type=Path)
-    intake.add_argument(
-        "--pairs", type=Path, help="JSONL with authentic draft and final fields"
+    learning = commands.add_parser(
+        "learn", help="Check the writing folder and train when enough has changed"
     )
-    intake.add_argument(
-        "--author",
-        action="append",
-        default=[],
-        help="Outgoing email address; repeat for aliases",
+    for command in (intake, learning):
+        command.add_argument("--folder", type=Path)
+        command.add_argument(
+            "--pairs", type=Path, help="JSONL with authentic draft and final fields"
+        )
+        command.add_argument(
+            "--author",
+            action="append",
+            default=[],
+            help="Outgoing email address; repeat for aliases",
+        )
+        command.add_argument("--kind", choices=KINDS, default="writing")
+    learning.add_argument(
+        "--watch", action="store_true", help="Keep checking until stopped"
     )
-    intake.add_argument("--kind", choices=KINDS, default="writing")
+    learning.add_argument(
+        "--now", action="store_true", help="Train even if little has changed"
+    )
+    commands.add_parser("status", help="Show the source and the last learning check")
 
     train = commands.add_parser(
         "train", help="Smoke-test and train a private Gemma LoRA adapter"
@@ -69,10 +82,34 @@ def parser():
     return root
 
 
+def print_result(result):
+    print(
+        result
+        if isinstance(result, str)
+        else json.dumps(result, ensure_ascii=False, indent=2),
+        flush=True,
+    )
+
+
+def start_learning(profile, args, settings):
+    if args.folder is not None or args.pairs is not None:
+        set_source(
+            profile, args.folder, authors=args.author, kind=args.kind, pairs=args.pairs
+        )
+    elif args.author or args.kind != "writing":
+        raise ValueError("Supply --folder or --pairs with --author and --kind.")
+    if not args.watch:
+        return learn(profile, settings, now=args.now)
+    try:
+        watch(profile, settings, print_result, now=args.now)
+    except KeyboardInterrupt:
+        return "Stopped learning."
+
+
 def dispatch(args):
     settings = read_json(args.config)["writing_style"]
     profile = profile_directory(
-        args.store or settings["store"], args.profile, create=args.command == "import"
+        args.store or settings["store"], args.profile, create=args.command in {"import", "learn"}
     )
     if args.command == "import":
         if args.folder is None and args.pairs is None:
@@ -85,6 +122,10 @@ def dispatch(args):
             pairs=args.pairs,
             seed=settings["seed"],
         )
+    if args.command == "learn":
+        return start_learning(profile, args, settings)
+    if args.command == "status":
+        return status(profile)
     if args.command == "train":
         if args.steps is not None:
             settings["steps"] = args.steps
@@ -97,7 +138,9 @@ def dispatch(args):
             return {
                 "request_id": queue_request(profile, text, draft=draft, max_words=words)
             }
-        return generate(profile, text, draft=draft, max_words=words)["text"]
+        written = generate(profile, text, draft=draft, max_words=words)["text"]
+        remember_generated(profile, written)
+        return written
     if args.command == "result":
         return request_result(profile, args.request_id)["text"]
     if args.command == "evaluate":
@@ -123,9 +166,5 @@ def main(argv=None):
     except (ValueError, KeyError, OSError, ImportError, RuntimeError) as exc:
         print(f"Writing style: {exc}", file=sys.stderr)
         return 1
-    print(
-        result
-        if isinstance(result, str)
-        else json.dumps(result, ensure_ascii=False, indent=2)
-    )
+    print_result(result)
     return 0

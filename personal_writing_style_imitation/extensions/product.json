@@ -3,7 +3,7 @@
   "category": "Other",
   "product": {
     "agent_role": "Private writing assistant",
-    "how_it_works": "Loads the writer’s versioned LoRA adapter on the GPU host and enforces the configured word limit.",
+    "how_it_works": "Learns from the writer’s folder with a local command, loads the writer’s versioned LoRA adapter on the GPU host and enforces the configured word limit.",
     "input": "A request prepared with the local writing-style CLI.",
     "output": "Locally saved writing and a Job receipt."
   }

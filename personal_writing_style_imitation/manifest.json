@@ -3,7 +3,7 @@
   "config": "config/default.json",
   "contracts": "contracts.json",
   "dependencies": "dependencies.json",
-  "description": "Fit a private LoRA adapter locally and use it on the NVIDIA host to draft or revise writing.",
+  "description": "Learn a writer's style from a folder of their documents, keep a private LoRA adapter current on the NVIDIA host, and use it to draft or revise writing.",
   "execution": "execution.json",
   "extensions": {
     "mn.blocks": {
@@ -35,8 +35,8 @@
   "license": "LICENSE.md",
   "name": "Personal Writing-Style Imitation",
   "payload_api": "mn.blueprint.v1",
-  "tagline": "Fine-tune and privately use your writing style",
+  "tagline": "Privately learn your writing style and keep learning",
   "terms": "TERM.md",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "workflow": "workflow.json"
 }

@@ -52,10 +52,13 @@ def profile_directory(store, name, *, create=False):
 
 
 @contextmanager
-def profile_lock(profile):
+def profile_lock(profile, name=".lock", *, wait=True):
     flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW
-    with os.fdopen(os.open(profile / ".lock", flags, 0o600), "r+") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with os.fdopen(os.open(profile / name, flags, 0o600), "r+") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError as exc:
+            raise ValueError("Another process is already learning this style.") from exc
         yield
 
 

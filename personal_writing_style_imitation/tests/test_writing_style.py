@@ -9,7 +9,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from payloads.domain import corpus, evaluation, gemma, training, writing
+from payloads.domain import (
+    corpus,
+    evaluation,
+    folder,
+    gemma,
+    training,
+    writing,
+)
 from payloads.domain.prompts import bounded_text, writing_prompt
 from payloads.domain.store import (
     activate,
@@ -80,8 +87,8 @@ class WritingStyleTest(unittest.TestCase):
             archive.add(message)
         archive.close()
         with self.assertRaisesRegex(ValueError, "--author"):
-            list(corpus.mail_samples(archive_path, set()))
-        samples = list(corpus.mail_samples(archive_path, {"me@example.com"}))
+            list(folder.mail_samples(archive_path, set()))
+        samples = list(folder.mail_samples(archive_path, {"me@example.com"}))
         self.assertEqual(
             [sample.text for sample in samples],
             ["First local fixture.", "Second local fixture."],
@@ -158,7 +165,7 @@ class WritingStyleTest(unittest.TestCase):
             for suffix in (".pdf", ".docx"):
                 file = self.source / ("fixture" + suffix)
                 file.write_bytes(b"non-personal fixture")
-                self.assertEqual(corpus.document_text(file), suffix)
+                self.assertEqual(folder.document_text(file), suffix)
 
     def test_gpu_requires_cuda_and_per_device_capacity(self):
         torch = SimpleNamespace(

@@ -5,11 +5,12 @@ import json
 import re
 import tempfile
 from collections import defaultdict
-from dataclasses import dataclass
 from pathlib import Path
 
-from mn_email_archive_skill import authored_messages, normalize_text
+from mn_email_archive_skill import normalize_text
 
+from .folder import Sample, read_folder
+from .passages import content_keys, digest, without_generated
 from .prompts import MAX_WORDS, bounded_text, writing_prompt
 from .store import (
     activate,
@@ -23,96 +24,82 @@ from .store import (
 
 
 KINDS = ("writing", "email", "article", "message", "social post")
-TEXT_SUFFIXES = {".txt", ".md", ".markdown"}
-DOCUMENT_SUFFIXES = {".pdf", ".docx"}
 SPLITS = ("train", "validation", "test")
 
 
-@dataclass(frozen=True)
-class Sample:
-    text: str
-    group: str
-    kind: str
-    draft: str = ""
-    subject: str = ""
+class NotEnoughWriting(ValueError):
+    """The corpus can't yet supply training, validation and test groups."""
 
 
-def mail_samples(path, authors):
-    if not authors:
-        raise ValueError(
-            "Supply the author's email address with --author when importing an mbox."
-        )
-    for mail in authored_messages(path, authors):
-        thread = (
-            mail.subject.casefold().strip()
-            or next(iter(mail.references), "")
-            or mail.message_id
-            or digest(mail.text)
-        )
-        yield Sample(mail.text, f"mail:{thread}", "email", subject=mail.subject)
-
-
-def document_text(path):
-    if path.suffix.lower() in TEXT_SUFFIXES:
-        return read_text(path)
-    if path.stat().st_size > 64 * 1024**2:
-        raise ValueError("A document exceeds the 64 MiB conversion limit.")
-    from mn_docs_to_markdown_skill import convert_with_markitdown
-
-    return convert_with_markitdown(path)
-
-
-def read_samples(folder, authors, kind, pairs=None):
+def writing_source(profile, folder, *, authors=(), kind="writing", pairs=None):
+    """Check and describe where this profile's writing comes from."""
+    addresses = sorted({address.strip().casefold() for address in authors})
+    if any(not re.fullmatch(r"[^@\s]+@[^@\s]+", address) for address in addresses):
+        raise ValueError("Provide full email addresses for the target author.")
     if kind not in KINDS:
         raise ValueError("Choose a supported writing kind.")
     if folder is not None:
-        folder = Path(folder).resolve(strict=True)
+        folder = Path(folder).expanduser().resolve(strict=True)
         if not folder.is_dir():
             raise ValueError("Select a folder of writings by the target author.")
-        for item in sorted(folder.rglob("*")):
-            if item.is_symlink() or not item.is_file():
-                continue
-            suffix = item.suffix.lower()
-            if suffix == ".mbox":
-                yield from mail_samples(item, authors)
-            elif suffix in TEXT_SUFFIXES | DOCUMENT_SUFFIXES:
-                body = normalize_text(document_text(item))
-                if body.strip():
-                    yield Sample(
-                        body,
-                        "document:" + str(item.relative_to(folder).with_suffix("")),
-                        kind,
-                    )
+        if profile.resolve().is_relative_to(folder):
+            raise ValueError("Keep the private store outside the writing folder.")
     if pairs is not None:
-        for line_no, line in enumerate(read_text(Path(pairs)).splitlines(), 1):
-            if not line.strip():
-                continue
-            value = json.loads(line)
-            if not isinstance(value, dict) or set(value) - {
-                "draft",
-                "final",
-                "group",
-                "kind",
-            }:
-                raise ValueError(
-                    f"Draft pair on line {line_no} must match the draft-pair schema."
-                )
-            draft, final = value.get("draft"), value.get("final")
-            if not all(
-                isinstance(text, str) and text.strip() for text in (draft, final)
-            ):
-                raise ValueError(
-                    f"Draft pair on line {line_no} needs nonempty draft and final text."
-                )
-            pair_kind = value.get("kind", kind)
-            group = value.get("group", f"pair:{line_no}")
-            if (
-                pair_kind not in KINDS
-                or not isinstance(group, str)
-                or not group.strip()
-            ):
-                raise ValueError(f"Invalid kind or group on draft pair line {line_no}.")
-            yield Sample(normalize_text(final), group, pair_kind, draft=normalize_text(draft))
+        pairs = Path(pairs).expanduser().resolve(strict=True)
+    return {
+        "folder": folder and str(folder),
+        "authors": addresses,
+        "kind": kind,
+        "pairs": pairs and str(pairs),
+    }
+
+
+def read_source(profile, source, *, settle_seconds=0):
+    samples, files = [], None
+    if source["folder"]:
+        folder = Path(source["folder"]).resolve(strict=True)
+        samples, files = read_folder(
+            profile,
+            folder,
+            source["authors"],
+            source["kind"],
+            settle_seconds=settle_seconds,
+        )
+    if source["pairs"]:
+        samples.extend(pair_samples(Path(source["pairs"]), source["kind"]))
+    return samples, files
+
+
+def pair_samples(path, kind):
+    for line_no, line in enumerate(read_text(path).splitlines(), 1):
+        if not line.strip():
+            continue
+        value = json.loads(line)
+        if not isinstance(value, dict) or set(value) - {
+            "draft",
+            "final",
+            "group",
+            "kind",
+        }:
+            raise ValueError(
+                f"Draft pair on line {line_no} must match the draft-pair schema."
+            )
+        draft, final = value.get("draft"), value.get("final")
+        if not all(
+            isinstance(text, str) and text.strip() for text in (draft, final)
+        ):
+            raise ValueError(
+                f"Draft pair on line {line_no} needs nonempty draft and final text."
+            )
+        pair_kind = value.get("kind", kind)
+        group = value.get("group", f"pair:{line_no}")
+        if (
+            pair_kind not in KINDS
+            or not isinstance(group, str)
+            or not group.strip()
+        ):
+            raise ValueError(f"Invalid kind or group on draft pair line {line_no}.")
+        yield Sample(normalize_text(final), group, pair_kind, draft=normalize_text(draft))
 
 
 def segments(text, max_chars=2400):
@@ -157,20 +144,12 @@ def sample_rows(sample):
             yield writing_prompt(prompt), target
 
 
-def digest(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def split_samples(samples, seed, earlier=()):
+    """Assign related samples to one split and keep earlier assignments.
 
-
-def content_keys(text):
-    if not text:
-        return
-    words = text.casefold().split()
-    yield digest(" ".join(words))
-    for index in range(len(words) - 23):
-        yield digest(" ".join(words[index : index + 24]))
-
-
-def split_samples(samples, seed):
+    `earlier` holds (split, target) pairs that an adapter may already have used.
+    Trained writing stays out of the held-out splits, unless one would be empty.
+    """
     parents, observed, rows = {}, {}, {}
 
     def representative(group):
@@ -206,18 +185,34 @@ def split_samples(samples, seed):
         grouped[representative(group)].append(row)
     groups = sorted(grouped, key=lambda group: digest(f"{seed}:{group}"))
     if len(groups) < 3:
-        raise ValueError(
+        raise NotEnoughWriting(
             "Import at least three independent groups for training, validation and held-out evaluation."
         )
+
+    kept = {}
+    for split, target in earlier:
+        for key in content_keys(target):
+            source = observed.get(key) or rows.get(key, (None,))[0]
+            if source is not None:
+                group = representative(source)
+                kept[group] = min(split, kept.get(group, split), key=SPLITS.index)
+    assigned = {
+        name: [group for group in groups if kept.get(group) == name] for name in SPLITS
+    }
+    fresh = [group for group in groups if group not in kept]
     held_out = max(1, len(groups) // 10)
-    group_splits = (
-        groups[2 * held_out :],
-        groups[:held_out],
-        groups[held_out : 2 * held_out],
-    )
+    for name in ("validation", "test"):
+        missing = max(0, held_out - len(assigned[name]))
+        assigned[name] += fresh[:missing]
+        fresh = fresh[missing:]
+    assigned["train"] += fresh
+    for name in SPLITS:
+        # Deleted writing can empty a split. Refill it from the largest one.
+        if not assigned[name]:
+            assigned[name].append(max(assigned.values(), key=len).pop())
     return {
-        name: [row for group in selection for row in grouped[group]]
-        for name, selection in zip(SPLITS, group_splits, strict=True)
+        name: [row for group in groups if group in chosen for row in grouped[group]]
+        for name, chosen in assigned.items()
     }
 
 
@@ -240,22 +235,48 @@ def verified_dataset(profile, version=None):
     return directory
 
 
-def import_corpus(profile, folder, *, authors=(), kind="writing", pairs=None, seed=42):
-    addresses = {address.strip().casefold() for address in authors}
-    if any(not re.fullmatch(r"[^@\s]+@[^@\s]+", address) for address in addresses):
-        raise ValueError("Provide full email addresses for the target author.")
-    splits = split_samples(read_samples(folder, addresses, kind, pairs), seed)
-    files = {
-        split: "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in records)
-        for split, records in splits.items()
+def earlier_targets(profile):
+    """Yield the targets behind the active corpus and adapter with their splits."""
+    used = []
+    for collection, record in (("datasets", "dataset.json"), ("versions", "model.json")):
+        try:
+            directory = active_directory(profile, collection)
+            used.append(verified_dataset(profile, read_json(directory / record)["dataset"]))
+        except (OSError, ValueError):
+            continue
+    for directory in dict.fromkeys(used):
+        for split in SPLITS:
+            with (directory / f"{split}.jsonl").open(encoding="utf-8") as rows:
+                for row in rows:
+                    yield split, json.loads(row)["messages"][1]["content"]
+
+
+def paragraph_words(samples):
+    """Map each distinct paragraph to its word count, to measure later changes."""
+    return {
+        digest(" ".join(words)): len(words)
+        for sample in samples
+        for paragraph in re.split(r"\n\s*\n", sample.text)
+        if (words := paragraph.split())
     }
-    version = digest("\0".join(files.values()))
-    receipt = {
-        "dataset": version,
-        "seed": seed,
-        "examples": {name: len(rows) for name, rows in splits.items()},
-    }
+
+
+def save_dataset(profile, samples, seed):
+    """Save and activate a snapshot of the writing without generated text."""
     with profile_lock(profile):
+        authored = without_generated(profile, samples)
+        splits = split_samples(authored, seed, earlier_targets(profile))
+        files = {
+            split: "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+            for split, rows in splits.items()
+        }
+        version = digest("\0".join(files.values()))
+        receipt = {
+            "dataset": version,
+            "seed": seed,
+            "examples": {name: len(rows) for name, rows in splits.items()},
+            "generated_left_out": len(samples) - len(authored),
+        }
         destination = private_directory(profile / "datasets", create=True)
         if not (destination / version).exists():
             with tempfile.TemporaryDirectory(dir=destination) as scratch:
@@ -264,7 +285,21 @@ def import_corpus(profile, folder, *, authors=(), kind="writing", pairs=None, se
                 for name, content in files.items():
                     (staged / f"{name}.jsonl").write_text(content, encoding="utf-8")
                 write_json(staged / "dataset.json", receipt)
+                write_json(staged / "paragraphs.json", paragraph_words(authored))
                 staged.rename(destination / version)
         verified_dataset(profile, version)
         activate(profile, "datasets", version)
     return receipt
+
+
+def import_corpus(profile, folder, *, authors=(), kind="writing", pairs=None, seed=42):
+    source = writing_source(profile, folder, authors=authors, kind=kind, pairs=pairs)
+    samples, files = read_source(profile, source)
+    try:
+        receipt = save_dataset(profile, samples, seed)
+    except NotEnoughWriting as exc:
+        problems = files["problems"] if files else []
+        details = "".join(f"\n{item['file']}: {item['reason']}" for item in problems)
+        raise NotEnoughWriting(f"{exc}{details}") from exc
+    write_json(profile / "source.json", source)
+    return {**receipt, "files": files}

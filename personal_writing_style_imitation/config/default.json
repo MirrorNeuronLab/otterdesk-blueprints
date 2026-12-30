@@ -2,10 +2,15 @@
   "writing_style": {
     "evaluation_examples": 20,
     "gradient_accumulation_steps": 4,
+    "keep_adapters": 5,
+    "learn_after_words": 2000,
+    "learn_every_minutes": 30,
+    "learn_tolerance": 0.02,
     "learning_rate": 0.0001,
     "max_words": 500,
     "seed": 42,
     "sequence_len": 2048,
+    "settle_seconds": 120,
     "steps": 100,
     "store": "~/.local/share/otterdesk/writing-style",
     "timeout_seconds": 14400

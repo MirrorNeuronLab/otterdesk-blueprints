@@ -118,6 +118,24 @@ def _training_metrics(adapter, steps):
     return {"steps": steps, "train_loss": losses, "validation_loss": evaluation_losses}
 
 
+def _run_supervised(command, *, env, cwd, log, timeout):
+    """Run a command that can't outlive this process, even after SIGKILL."""
+    supervisor = Path(__file__).with_name("supervise.py")
+    # Leaving this block closes the supervisor's input, which stops the command.
+    with subprocess.Popen(
+        [sys.executable, "-I", str(supervisor), *command],
+        env=env,
+        cwd=cwd,
+        stdin=subprocess.PIPE,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    ) as process:
+        code = process.wait(timeout=timeout)
+    if code:
+        raise subprocess.CalledProcessError(code, command)
+
+
 def _run_axolotl(binary, snapshot, train, validation, work, settings, steps):
     import yaml
 
@@ -139,17 +157,10 @@ def _run_axolotl(binary, snapshot, train, validation, work, settings, steps):
     }
     timeout = settings["timeout_seconds"]
     started = time.monotonic()
+    command = [str(binary), "train", str(config), "--launcher", "python"]
     try:
         with (work / "axolotl.log").open("x", encoding="utf-8") as log:
-            subprocess.run(
-                [str(binary), "train", str(config), "--launcher", "python"],
-                env=env,
-                cwd=work,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                timeout=timeout,
-                check=True,
-            )
+            _run_supervised(command, env=env, cwd=work, log=log, timeout=timeout)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError(
             f"Axolotl training did not complete. See the private log at {work / 'axolotl.log'}."
@@ -166,7 +177,11 @@ def _smoke_split(source, destination):
     return json.loads(rows[0])["messages"][0]["content"]
 
 
-def train_adapter(profile, settings):
+def train_adapter(profile, settings, *, origin="manual", compare=None):
+    """Train on the active corpus and activate the adapter.
+
+    `compare` receives the new version's directory and can keep the active one.
+    """
     gpu = require_gpu()
     binary = Path(sys.executable).with_name("axolotl")
     if not binary.is_file():
@@ -204,6 +219,7 @@ def train_adapter(profile, settings):
         trained = _run_axolotl(
             binary, snapshot, train, validation, work, settings, steps
         )
+        comparison = compare(work) if compare else {"accepted": True}
         metadata = {
             "adapter": work.name,
             "dataset": dataset.name,
@@ -215,10 +231,13 @@ def train_adapter(profile, settings):
             "transformers": version("transformers"),
             "smoke": metrics,
             "training": trained,
+            "origin": origin,
+            "comparison": comparison,
             "created_at": int(time.time()),
         }
         write_json(work / "model.json", metadata)
-        activate(profile, "versions", work.name)
+        if comparison["accepted"]:
+            activate(profile, "versions", work.name)
     return metadata
 
 

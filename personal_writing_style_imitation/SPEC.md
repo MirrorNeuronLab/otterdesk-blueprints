@@ -4,15 +4,29 @@ Each writer has a private host directory with content-addressed corpus snapshots
 
 ## Inputs and data handling
 
-The local CLI ingests original writing and authentic draft-to-final pairs supplied by the operator. Mail archives require exact sender-address matches and omit common quoted-reply and forwarded-message blocks. Continuation prompts are built from the supplied opening, format, or mail subject. Targets are excerpts of the supplied writing. Clean line endings and Unicode without rewriting the author’s wording, paragraph breaks, or punctuation.
+The local CLI ingests original writing and authentic draft-to-final pairs supplied by the operator. Mail archives require exact sender-address matches and omit common quoted-reply and forwarded-message blocks. Continuation prompts are built from the supplied opening, format, or mail subject. Targets are excerpts of the supplied writing. Read DOC, ODT and RTF through a local LibreOffice conversion to DOCX. Report files that can't be read, and continue with the others. Clean line endings and Unicode without rewriting the author’s wording, paragraph breaks, or punctuation.
 
-Group related file stems, draft groups, and mail threads before splitting. Join groups that share a complete text, a target, or an identical 24-word passage. Assign groups deterministically to train, validation, and test. Use train to update adapter weights and validation for training loss. Bind each adapter to the dataset snapshot used for training. The test set drives paired base and adapter comparisons under matched local decoding.
+Group related file stems, draft groups, and mail threads before splitting. Join groups that share a complete text, a target, or an identical 24-word passage. Assign groups deterministically to train, validation, and test. Keep the assignments of the active corpus and adapter as the corpus grows, so that trained writing does not become held-out writing. Move a group only when a split would be empty. Use train to update adapter weights and validation for training loss. Bind each adapter to the dataset snapshot used for training. The test set drives paired base and adapter comparisons under matched local decoding.
+
+## Continuous learning
+
+`learn` rereads the profile's registered folder and saves a new corpus snapshot. It converts only files whose size or modification time changed. A file that is still being edited, or can't be read, keeps its last readable text.
+
+Record a fingerprint of every generated output. Leave a document out of the corpus when it repeats an output or when more than half of its 24-word passages come from outputs. Authentic draft pairs stay.
+
+Train when the words in added or removed paragraphs reach the configured threshold. Measure from the corpus of the active adapter or of the last attempt, whichever is closer. Always train a new adapter from the base model on the complete corpus. Earlier writing is not forgotten, and deleted writing has no influence on the new adapter. Use every training example at least once. Try a failed training up to three times before waiting for new writing.
+
+Compare the new adapter with the active one on validation examples. Activate it only when style similarity and token overlap stay within the configured tolerance. Keep the test split out of this decision. Record the scores with the adapter.
+
+Only one learning process runs per profile. Retention applies to adapters that learning created. It never removes the active adapter, one trained by hand, one with evaluations, or one that a queued request needs. Remove corpus snapshots that no saved adapter, the active corpus or the last attempt uses.
+
+Continuous learning runs in the local CLI, not in a Run. The Run's sandbox has neither a GPU nor access to the writing folder.
 
 ## Execution boundary
 
 The Native runner block runs on the operator's own computer, in the sandbox, and may write only to the private writing store. It finds that store in the account's home folder, not in the worker's HOME. On Linux the sandbox exposes no GPU devices, so real training and generation use the local CLI. A `--fake-llm` run rehearses the saved request without loading Gemma and leaves the request queued. Document conversion and Axolotl subprocess execution use the operator’s local Python sandbox and private data directory. The CLI uses the existing Axolotl installation and pre-cached model. Runtime inputs accept only local queue identifiers. The platform handles execution and completion.
 
-Training and generation require an NVIDIA CUDA device with at least 64 GiB per device. Use Gemma 4 E4B IT, BF16 LoRA, frozen multimodal encoders and assistant-only loss. Smoke and full training use separate output and data-cache paths. An atomic pointer update activates a complete adapter after the training checks pass.
+Training and generation require an NVIDIA CUDA device with at least 64 GiB per device. Use Gemma 4 E4B IT, BF16 LoRA, frozen multimodal encoders and assistant-only loss. Smoke and full training use separate output and data-cache paths. A supervisor process ties Axolotl to the learner. When the learner stops for any reason, including SIGKILL, or the time limit passes, the supervisor kills the training and its workers. The unfinished adapter is never activated. An atomic pointer update activates a complete adapter after the training checks pass.
 
 ## Acceptance
 
