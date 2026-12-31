@@ -196,7 +196,7 @@ def test_sandboxed_workers_model_and_memory_contract():
     package = read_blueprint(BLUEPRINT)
     compiled = compile_blueprint(package).manifest
     assert package.manifest["name"] == "Computer Use"
-    assert package.manifest["version"] == "4.1.0"
+    assert package.manifest["version"] == "4.1.1"
     assert "general_computer_use" in json.loads((ROOT / "index.json").read_text())
     execution = package.document("execution")
     assert execution["requirements"]["os"] == "darwin"
