@@ -182,6 +182,36 @@ def test_like_rules_that_stay_open_are_asked_alike_and_a_gap_is_never_evidence(t
     assert len(found) == 2 and found[0]["strength"] == found[1]["strength"] != "established"
 
 
+def test_code_answers_like_rules_that_a_proof_and_a_recorded_case_uphold(tmp_path, monkeypatch):
+    rules, gap = ["A reviewer may read a draft.", "A supervisor may archive a draft."], "No captured code reads the policy."
+    answers(monkeypatch, {**{grant: {"status": "unavailable", "reason": "Not in this test."} for grant in GRANTS.values()},
+                          "skill.policy-proof.check": prove})
+    script, asked = reviewer(lambda packet: decision("unknown", [], "unresolved", gap), rules), []
+
+    def service(op, args):
+        if op == "model.generate-json":
+            asked.append(json.loads(args[1]).get("claim"))
+        return script(op, args)
+
+    values = {k.removeprefix("inputs.payload."): v for k, v in read_blueprint(ROOT / "software_verifier_suite").extension(
+        "mn.ui")["setup_guide"]["sample"]["values"].items() if k.startswith("inputs.payload.") and "rules_folder" not in k}
+    values |= {"input_folder": str(SAMPLE), "evidence_folder": str(SAMPLE.parent / "evidence")}
+    report = run_sample("software_verifier_suite", inputs=values, runs_root=tmp_path, run_id="review",
+                        config={"inputs": {"payload": values}, "review": {"spec_paths": "*.md"}}, wit_service=service)["final_artifact"]
+    assert not set(asked) & set(rules)
+    found = [c for c in report["reasoning"]["conclusions"] if c["claim"] in rules]
+    answer = "policy.json decides every request as this rule says, and the recorded case agrees."
+    assert [(c["answer"], c["strength"], c["answered_by"]) for c in found] == [(answer, "supported", "code")] * 2
+    for c in found:
+        assert sorted(e["origin"] for e in c["evidence"]) == ["formal proof", "recorded run"]
+        assert c["turns_on"] == [e["id"] for e in c["evidence"]] and "code that applies policy.json" in c["missing"]
+    # The answer explains the rule. It never settles the verdict.
+    assert [r["status"] for r in report["results"]] == ["unknown"] * 2
+    page = (tmp_path / "review/report.md").read_text().replace("\\", "")
+    assert page.count(f"Best answer: {answer}") == 2
+    assert "without the model" in (tmp_path / "review/web/index.html").read_text()
+
+
 def test_a_reworded_access_rule_is_proved_from_its_source_line_unless_it_says_more(tmp_path, monkeypatch):
     lines = {"A reviewer must not archive a draft.": "The software must not allow a reviewer to archive a draft.",
              "A reviewer may read a draft.": "The software may allow a reviewer to read a draft during a freeze."}
