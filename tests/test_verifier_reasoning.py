@@ -15,8 +15,8 @@ MAIN = "from worker import work\n\ndef serve(queue, request):\n    work(queue, r
 TEST = "from main import serve\n\ndef test_serve():\n    serve([], 'a')\n"
 
 
-def run(tmp_path, service, limits):
-    files = {"SPEC.md": SPEC, "worker.py": WORKER, "main.py": MAIN, "test_main.py": TEST}
+def run(tmp_path, service, limits, callers=True):
+    files = {"SPEC.md": SPEC} | ({"worker.py": WORKER, "main.py": MAIN, "test_main.py": TEST} if callers else {})
     broken = GUARDED.replace("    if request not in queue:\n        queue", "    queue")
     values = {"input_folder": str(comparison(tmp_path / "pair", {**files, "queue.py": GUARDED}, {**files, "queue.py": broken}))}
     outcome = run_sample("software_verifier_suite", inputs=values, runs_root=tmp_path, run_id="review", wit_service=service,
@@ -75,6 +75,37 @@ def test_a_finding_is_followed_from_its_evidence_to_a_cause(tmp_path):
     # The blind request saw the evidence and no trace of how it was weighed.
     blind = [p for word, p in asked if word == "Judge"]
     assert blind and all("links" not in p for p in blind)
+
+
+@pytest.mark.parametrize("settles", [True, False])
+def test_explanations_that_say_the_same_give_way_to_new_ones_once(tmp_path, settles):
+    base, framed = reviewer(investigate, RULES), []
+    same = ["The change removed the guard, so each retry is appended.", "The missing guard lets every copy through."]
+    other = "The caller sends two different requests."
+
+    def service(op, args):
+        if op != "model.generate-json" or "claim" not in (packet := json.loads(args[1])):
+            return base(op, args)
+        tried = [e["statement"] for e in packet["explanations"]]
+        if args[0].startswith("Propose competing"):
+            framed.append((tried, len(packet["evidence"])))
+            new = same if not tried else [other] if settles else ["The guard was dropped."]
+            return {"explanations": [{"statement": s, "would_show": "x", "would_rule_out": "y"} for s in new]}
+        if args[0].startswith("Compare competing"):
+            # Nothing tells two wordings of one cause apart. A real rival makes the edit speak.
+            return {"links": [{"evidence_id": e["id"], "explanation_id": x["id"], "effect": "undercuts" if x["statement"] == other else "supports",
+                               "why": "It shows the missing guard."} for e in packet["evidence"] if e["kind"] == "edit"
+                              for x in packet["explanations"]] if other in tried else []}
+        return {**base(op, args), "choice": next(e["id"] for e in packet["explanations"] if e["statement"] == same[0])}
+
+    report, _ = run(tmp_path, service, {"max_inquiries": 1, "max_passes": 5}, callers=False)
+    found, = report["reasoning"]["conclusions"]
+    # The second list was asked for on the same evidence, and there is never a third.
+    assert framed == [([], framed[0][1]), (same, framed[0][1])]
+    if settles:
+        assert (found["answer"], found["strength"]) == (same[0], "supported") and "also fits explanation 2" in found["reason"]
+    else:
+        assert found["strength"] == "open" and found["answer"] is None and len(found["explanations"]) == 3
 
 
 @pytest.mark.parametrize("mode", ["outage", "invented", "disagrees", "unweighed"])
