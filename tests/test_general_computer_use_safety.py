@@ -342,3 +342,100 @@ def test_an_unusable_second_look_confirms_nothing(domain, monkeypatch, tmp_path,
     request = {"task": TASK, "settings": domain.configuration.settings(block)}
     frame = Desktop().request({"type": "observe"})
     assert domain.screen_model.second_look(block, request, frame, dict(DONE), 0, 60)["confirmed"] is False
+
+
+TYPE = {"type": "type_text", "control_id": "c1", "text": "otter"}
+OPEN = {"type": "launch_app", "bundle_id": "com.apple.Dictionary"}
+
+
+@pytest.mark.parametrize("action", [TYPE, CLICK, {"type": "activate_control", "control_id": "c1"}, {"type": "key", "key": "tab"},
+                                    {"type": "scroll", "x": .5, "y": .5, "amount": 2}])
+@pytest.mark.parametrize("app,task_apps,allowed", [
+    ("com.apple.Dictionary", ["com.apple.Dictionary"], True),
+    ("com.apple.Dictionary", ["com.apple.dictionary"], True),   # macOS ignores case in a bundle ID.
+    ("com.google.Chrome", ["browser"], True),                   # The task opened a page.
+    ("com.example.chat", [], True),                             # The task has not chosen an app yet.
+    ("com.example.chat", ["com.apple.Dictionary"], False),
+    ("com.example.chat", ["browser"], False),
+])
+def test_input_goes_only_to_an_app_of_the_task(safety, action, app, task_apps, allowed):
+    verdict = safety.assess(action, app=app, label="Next", task_apps=task_apps, checked=SAFE_LOOK, field_focused=True)
+    assert (verdict["reason"] != "other_app") is allowed
+    assert allowed or verdict["decision"] == "block"
+
+
+@pytest.mark.parametrize("action", [{"type": "wait", "seconds": 1}, OPEN, {"type": "open_url", "url": "https://example.com/"}])
+def test_the_co_worker_can_leave_an_app_that_is_not_part_of_the_task(safety, action):
+    assert safety.assess(action, app="com.example.chat", task_apps=["com.apple.Dictionary"])["decision"] == "allow"
+
+
+class Interrupted(Desktop):
+    """Opened apps come forward. In the listed frames, the user's chat app is in front instead."""
+
+    def __init__(self, chat_frames):
+        super().__init__()
+        self.chat_frames, self.front = chat_frames, "com.example.chat"
+
+    def request(self, action):
+        result = super().request(action)
+        if action["type"] == "launch_app":
+            self.front = action["bundle_id"]
+        elif action["type"] == "open_url":
+            self.front = "com.google.Chrome"
+        elif action["type"] == "observe":
+            result["bundle_id"] = "com.example.chat" if self.frames in self.chat_frames else self.front
+            result["image_base64"] = __import__("base64").b64encode(f"screen {self.frames}".encode()).decode()
+        return result
+
+
+def test_text_never_goes_to_an_app_that_takes_focus(domain, monkeypatch, tmp_path, text_memory_transport):  # noqa: F811
+    desktop = Interrupted({3, 4})
+    requests = model_actions(monkeypatch, domain, desktop, [
+        {"type": "wait", "seconds": 1}, OPEN, TYPE, OPEN, TYPE, DONE])
+    store, _, _, result = execute(domain, tmp_path)
+    assert result["status"] == "completed" and audit(store)["questions"] == 0
+    assert [action["type"] for action in desktop.actions] == ["wait", "launch_app", "launch_app", "type_text"]
+    refused = next(item for item in audit(store)["actions"] if item["outcome"] == "blocked_by_safety")
+    assert refused["app_bundle_id"] == "com.example.chat" and refused["safety"]["reason"] == "other_app"
+    # The model is told which app to go back to.
+    told = json.dumps(requests[3]["payload"]["messages"])
+    assert "com.apple.dictionary" in told.casefold() and "launch_app" in told
+
+
+def test_an_app_that_keeps_taking_focus_pauses_the_task(domain, monkeypatch, tmp_path, text_memory_transport):  # noqa: F811
+    desktop = Interrupted(set(range(1, 99)))
+    model_actions(monkeypatch, domain, desktop, [OPEN, TYPE] * 6)
+    questions = []
+    def unanswered(self, identity, question, **unused):
+        questions.append(question)
+        raise TimeoutError("No actual human reply")
+    monkeypatch.setattr(domain.engine.Conversation, "ask", unanswered)
+    _, _, _, result = execute(domain, tmp_path)
+    assert result["status"] == "failed" and {action["type"] for action in desktop.actions} == {"launch_app"}
+    assert len(questions) == 1 and questions[0].startswith("Another app keeps taking focus")
+
+
+def test_a_wrong_app_click_is_refused_without_a_second_model_request(domain, monkeypatch, tmp_path, text_memory_transport):  # noqa: F811
+    desktop = Interrupted({2})
+    requests = model_actions(monkeypatch, domain, desktop, [OPEN, CLICK, DONE])
+    execute(domain, tmp_path)
+    assert [action["type"] for action in desktop.actions] == ["launch_app"] and len(requests) == 3
+
+
+def test_an_opened_page_and_a_chosen_app_belong_to_the_task(domain, monkeypatch, tmp_path, text_memory_transport):  # noqa: F811
+    desktop = Interrupted(set())
+    chat = {"type": "launch_app", "bundle_id": "com.example.chat"}
+    model_actions(monkeypatch, domain, desktop, [
+        chat, {"type": "key", "key": "tab"}, {"type": "open_url", "url": "https://example.com/"}, TYPE, OPEN, TYPE, DONE])
+    store, _, _, result = execute(domain, tmp_path)
+    assert result["status"] == "completed" and audit(store)["questions"] == 0
+    assert [action["type"] for action in desktop.actions] == ["key", "open_url", "type_text", "launch_app", "type_text"]
+
+
+def test_the_first_app_the_task_works_in_is_kept(domain, monkeypatch, tmp_path, text_memory_transport):  # noqa: F811
+    desktop = Interrupted({2})
+    desktop.front = "com.apple.Notes"
+    model_actions(monkeypatch, domain, desktop, [{"type": "key", "key": "tab"}, TYPE, DONE])
+    store, _, _, _ = execute(domain, tmp_path)
+    assert [action["type"] for action in desktop.actions] == ["key"]
+    assert audit(store)["actions"][1]["safety"]["reason"] == "other_app"

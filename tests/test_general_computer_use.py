@@ -201,6 +201,12 @@ def test_sandboxed_workers_model_and_memory_contract():
     execution = package.document("execution")
     assert execution["requirements"]["os"] == "darwin"
     assert execution["requirements"]["memory"] == {"min_gb": 24}
+    # A run may load its local models only onto a GPU that it reserved.
+    budget = execution["policies"]["resource_allocation"]
+    assert budget["mode"] == "shared" and budget["memory_mb"] == 24 * 1024
+    (gpu,) = budget["devices"]
+    assert (gpu["vendor"], gpu["driver"], gpu["count"], gpu["sharing"]) == ("apple", "metal", 1, "shared")
+    assert gpu["reservation_memory_mb"] >= 6144
     assert execution["runtime"]["placement"]["must_run_local"] is True
     assert {"MN_LLM_PROVIDER", "MN_LLM_API_BASE"} <= set(execution["defaults"]["worker"]["with"]["pass_env"])
     llm = package.extension("mn.llm")
@@ -823,22 +829,24 @@ def changing_screens(monkeypatch, desktop):
     monkeypatch.setattr(desktop, "request", changing)
 
 
-@pytest.mark.parametrize("navigation", [{"type": "open_url", "url": "https://mail.google.com"},
-                                      {"type": "launch_app", "bundle_id": "com.google.Chrome"}])
-def test_repeated_navigation_pauses_before_a_second_effect_even_when_screens_change(domain, monkeypatch, tmp_path, text_memory_transport, conversation_events, navigation):
+# A page would open again in another tab. Going back to the task's own app is harmless, so that has a limit of three.
+@pytest.mark.parametrize("navigation,effects,outcome", [
+    ({"type": "open_url", "url": "https://mail.google.com"}, 1, "navigation_loop"),
+    ({"type": "launch_app", "bundle_id": "com.google.Chrome"}, 4, "focus_interrupted")])
+def test_repeated_navigation_pauses_before_another_effect_even_when_screens_change(domain, monkeypatch, tmp_path, text_memory_transport, conversation_events, navigation, effects, outcome):
     desktop = Desktop()
     changing_screens(monkeypatch, desktop)
-    model_actions(monkeypatch, domain, desktop, [navigation, navigation, DONE])
+    model_actions(monkeypatch, domain, desktop, [navigation] * (effects + 1) + [DONE])
     real_wait = domain.conversation.human_interactions.await_human_decision
     def wait(*args, **kwargs):
-        assert desktop.suspended and len(desktop.actions) == 1
+        assert desktop.suspended and len(desktop.actions) == effects
         return real_wait(*args, **kwargs)
     monkeypatch.setattr(domain.conversation.human_interactions, "await_human_decision", wait)
     store, _, _, published = execute(domain, tmp_path)
-    assert published["status"] == "completed" and len(desktop.actions) == 1
+    assert published["status"] == "completed" and len(desktop.actions) == effects
     assert sum(event["type"] == "human_input_requested" for event in conversation_events) == 1
-    blocked = store.read_path("computer-use-audit.json")["actions"][1]
-    assert blocked["performed"] is False and blocked["outcome"] == "navigation_loop"
+    blocked = store.read_path("computer-use-audit.json")["actions"][effects]
+    assert blocked["performed"] is False and blocked["outcome"] == outcome
 
 
 def test_waiting_and_changing_tab_bars_do_not_release_the_navigation_guard(domain, monkeypatch, tmp_path, text_memory_transport, conversation_events):
@@ -869,6 +877,72 @@ def test_launching_the_current_app_does_not_reopen_it(domain, monkeypatch, tmp_p
     store, _, _, published = execute(domain, tmp_path)
     assert published["status"] == "completed" and not desktop.actions
     assert store.read_path("computer-use-audit.json")["actions"][0]["outcome"] == "already_active"
+
+
+class SlowToOpen(Desktop):
+    """An app that opens, but is not in front yet when the helper checks."""
+
+    def __init__(self, *, appears=True):
+        super().__init__()
+        self.appears = appears
+
+    def request(self, action):
+        result = super().request(action)
+        if action["type"] == "launch_app":
+            raise self.error("app_activation_unverified", "Inspect the desktop before repeating the activation.")
+        if action["type"] == "observe" and self.actions and self.appears:
+            result["bundle_id"] = "com.apple.Dictionary"
+        return result
+
+
+OPEN_DICTIONARY = {"type": "launch_app", "bundle_id": "com.apple.Dictionary"}
+
+
+@pytest.fixture
+def slow_to_open(domain, monkeypatch):
+    monkeypatch.setattr(domain.engine, "OPENING_SECONDS", 0, raising=False)
+    monkeypatch.setattr(SlowToOpen, "error", domain.engine.ComputerUseError, raising=False)
+    return SlowToOpen
+
+
+def test_an_app_that_opens_slowly_is_checked_on_the_next_screenshot(domain, monkeypatch, tmp_path, text_memory_transport, slow_to_open):
+    desktop = slow_to_open()
+    requests = model_actions(monkeypatch, domain, desktop, [
+        OPEN_DICTIONARY, {"type": "activate_control", "control_id": "c1"}, DONE])
+    store, _, _, published = execute(domain, tmp_path)
+    assert published["status"] == "completed"
+    # The app is not opened twice, and the model is told to look before it goes on.
+    assert [action["type"] for action in desktop.actions] == ["launch_app", "activate_control"]
+    assert "not confirmed in front" in json.dumps(requests[1]["payload"]["messages"])
+    audit = store.read_path("computer-use-audit.json")
+    assert (audit["actions"][0]["performed"], audit["actions"][0]["outcome"]) == (None, "open_not_confirmed")
+    assert audit["questions"] == 0 and not audit["requires_reconciliation"]
+
+
+@pytest.mark.parametrize("target", ["", "com.apple.Dictionary"])
+def test_an_app_that_never_comes_forward_is_not_opened_endlessly(domain, monkeypatch, tmp_path, text_memory_transport, slow_to_open, target):
+    desktop = slow_to_open(appears=False)
+    model_actions(monkeypatch, domain, desktop, [OPEN_DICTIONARY] * 5)
+    questions = []
+    def unanswered(self, identity, question, **kwargs):
+        questions.append(question)
+        raise TimeoutError("No actual human reply")
+    monkeypatch.setattr(domain.engine.Conversation, "ask", unanswered)
+    config = resolve_config(read_blueprint(BLUEPRINT), overrides={
+        "inputs": {"payload": {"target_app_bundle_id": target}}}).data
+    store, _, _, published = execute(domain, tmp_path, config=config)
+    assert published["status"] == "failed" and len(questions) == 1
+    assert len(desktop.actions) == 3
+    # An app may have opened, so the user is still told to look.
+    assert store.read_path("result.json")["requires_reconciliation"] is True
+
+
+def test_only_opening_an_app_may_go_unconfirmed(domain, monkeypatch, tmp_path, text_memory_transport):
+    desktop = Desktop(failure=domain.engine.ComputerUseError("app_activation_unverified", "Inspect the desktop"))
+    model_actions(monkeypatch, domain, desktop, [{"type": "activate_control", "control_id": "c1"}, DONE])
+    store, _, _, published = execute(domain, tmp_path)
+    assert published["status"] == "failed" and len(desktop.actions) == 1
+    assert store.read_path("result.json")["requires_reconciliation"] is True
 
 
 def test_failure_after_input_requires_desktop_reconciliation(domain, monkeypatch, tmp_path, text_memory_transport):
